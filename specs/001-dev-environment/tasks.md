@@ -6,7 +6,8 @@ Each task is one PR into `dev` on branch `feat/001-<task-slug>`. Tick a task onl
 
 ## Track 0: repo hygiene
 
-- [ ] **T1: Repo hygiene and env templates.** Add `.gitattributes` (LF for `*.sh`, `Dockerfile`, `*.py`, `*.ts`, `*.tsx`), `.editorconfig`, root `.env.example`, and `.gitignore` entries for `.env`, `.venv/`, `node_modules/`, `.next/`, `playwright-report/`, `test-results/`. _ACs: NFR-1, NFR-2._ _Check: `git check-attr eol ci/scripts/x.sh` → `lf`._
+- [x] **T1: Repo hygiene and env templates.** Add `.gitattributes` (LF for `*.sh`, `Dockerfile`, `*.py`, `*.ts`, `*.tsx`), `.editorconfig`, root `.env.example`, and `.gitignore` entries for `.env`, `.venv/`, `node_modules/`, `.next/`, `playwright-report/`, `test-results/`. _ACs: NFR-1, NFR-2._ _Check: `git check-attr eol ci/scripts/x.sh` → `lf`._
+  _Evidence (15 Nov): `git check-attr eol ci/scripts/x.sh` → `eol: lf`; `git check-ignore .env` → ignored, `.env.example` tracked. `.gitattributes` uses `* text=auto eol=lf` (CRLF kept for `*.ps1/.bat/.cmd`, binaries marked)._
 
 ## Track A: backend
 

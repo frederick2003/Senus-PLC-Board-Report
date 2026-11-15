@@ -1,0 +1,20 @@
+# Normalise line endings: LF in the repo and working tree, so scripts and
+# Dockerfiles behave the same on a Windows host and in Linux containers/Jenkins agents.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files (never diffed or normalised)
+*.pdf  binary
+*.docx binary
+*.xlsx binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.woff binary
+*.woff2 binary
