@@ -1,0 +1,174 @@
+# CLAUDE.md: Senus PLC Board Report Platform
+
+This file is the root guide for AI-assisted work in this repo. It holds the rules that apply to every directory. `backend/CLAUDE.md` and `frontend/CLAUDE.md` add stack-specific conventions on top; when they disagree with this file, the more specific file wins for code in its directory.
+
+Background reading, in order: `Project-Context.md` (the brief, distilled), `Project-Requirements.md` (the role and core stack), then the active sprint file in `sprints/`.
+
+## 1. What we are building
+
+We are building an AI-native, full-stack web app that prepares a **Board Report** for **Senus PLC**. Its audience is Management, the Board, Equity Investors and Credit Providers. A CEO logs in and sees interactive financial metrics (growth, profitability, cash and liquidity, solvency, returns), each one traceable to the source document, with AI commentary grounded in the stored figures.
+
+The part assessors will weigh most is the **extraction pipeline**: source PDFs/DOCX → structured, validated database → deterministic financial model → Board Report UI.
+
+Deliverables are a deployed URL on AWS, a public GitHub repo, a README (architecture, technologies, AI-assisted workflow, assumptions, validation), a YouTube demo, and an optional one-page write-up.
+
+## 2. Non-negotiable principles
+
+1. **Provenance on every number.** Every extracted figure stores its source document, page (or DOCX paragraph or table), the raw text snippet, the extraction run ID, the model ID, and a confidence score. If a figure has no provenance, it does not go into the database.
+2. **LLMs never do arithmetic.** LLMs extract and explain. All metrics come from pure, unit-tested Python functions in the metrics layer.
+3. **Validate before trusting.** Extracted statements must pass checks before they are marked `validated`: the balance sheet balances, subtotals sum, the cash flow ties to the movement in balance-sheet cash, and the same figure agrees across documents (e.g. the H1 press release against the interim accounts, the prelim against the annual report). Failures are stored and shown in the UI, never silently dropped.
+4. **Grounded AI output.** Commentary and Q&A may only use figures from the database, and each claim cites the figure IDs it relies on. If the data cannot answer a question, the system says so.
+5. **Show what we don't have.** If a metric can't be computed at the disclosed granularity (e.g. MoM, bookings, DSCR with no debt service), the UI shows "not disclosed", with the reason recorded in `docs/assumptions.md`. We never invent or interpolate.
+6. **Everything is reproducible.** Prompts, schemas and model IDs are versioned. Re-running extraction on the same inputs and versions gives comparable output, and the run is logged.
+
+## 3. Domain facts to keep in mind
+
+- Currency is **EUR**. Store amounts as integer cents or `Decimal`, never floats. Record the unit each document reports in (€, €'000) and normalise on ingest.
+- The financial year ends **30 June**. Periods are `FY2025` (to 30 Jun 2025), `H1 FY2026` (to 31 Dec 2025), `FY2026` (to 30 Jun 2026). The IPO (Euronext Access Dublin) was on 22 Dec 2025.
+- There are separate entities: Senus PLC (group), Senus Limited, and ADF Farm Solutions (consolidated). Each figure records its reporting entity and its basis (consolidated or company-only).
+- The corpus contains drafts and finals of the same release (e.g. `...V25092026.docx` and `...VFINAL-APPROVED10092026.docx`). Track document version and status, and prefer final or approved versions when they conflict.
+- Benchmarks from the brief: FY2025 revenue €836,991; 138 customer accounts; Senus 2030 target of ≥50% sales CAGR for 2026–2030.
+
+## 4. Architecture (target)
+
+```
+            ┌──────────────┐    HTTPS     ┌─────────────────────┐
+  CEO ────► │ Next.js app  │ ───────────► │ FastAPI (API)       │
+            │ (ECS/Fargate)│ ◄─────────── │ /reports /metrics   │
+            └──────────────┘   OpenAPI    │ /documents /ask     │
+                                          └────────┬────────────┘
+                                                   │ enqueue (SQS)
+                   ┌──────────────┐        ┌───────▼────────────┐
+  source docs ───► │ S3 (raw docs)│ ─────► │ Extraction worker  │──► AWS Bedrock (Claude)
+                   └──────────────┘        │ parse→extract→     │──► Bedrock embeddings
+                                           │ validate→load      │
+                                           └───────┬────────────┘
+                                                   ▼
+                              ┌─────────────────────────────────────┐
+                              │ RDS PostgreSQL + pgvector           │
+                              │ documents, chunks(+embeddings),     │
+                              │ periods, line_items, facts(+source),│
+                              │ validations, metrics, commentary    │
+                              └─────────────────────────────────────┘
+```
+
+- **Pipeline stages** (each a named, separately testable function in `backend/src/app/llm/` or `services/extraction/`): `ingest` (hash and store in S3, register the document) → `parse` (text, tables and page map from PDF/DOCX) → `classify` (doc type, period, entity) → `extract` (schema-constrained Claude call returning Pydantic models) → `validate` (accounting identities and cross-document checks) → `load` (upsert facts with provenance) → `embed` (chunks into pgvector for RAG).
+- **Metrics layer:** a pure Python module, one function per metric, documented formulas, with golden-value tests against hand-checked figures.
+- **AI layer:** commentary generation and a Q&A assistant over pgvector retrieval plus structured facts, with citations.
+- Architectural decisions go in `docs/adr/NNNN-title.md`. Open decisions to settle in Sprint 0: IaC tool (Terraform or CDK), auth (Cognito or app-managed JWT), queue (SQS with a worker or an in-process task runner), and embedding model.
+
+## 5. Tech stack
+
+| Layer         | Choice                                                                                   |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| Frontend      | Next.js 15 (App Router), React 19, TypeScript strict, Tailwind, TanStack Query, Recharts or similar, pnpm |
+| Backend       | Python 3.12, FastAPI, Pydantic v2, async SQLAlchemy 2.0 + asyncpg, Alembic, uv           |
+| AI            | AWS Bedrock: Claude for extraction, commentary and Q&A; a Bedrock embedding model; pgvector |
+| Data          | PostgreSQL 16 + pgvector (RDS in prod, Docker locally); S3 for documents                 |
+| Testing       | pytest (+ testcontainers for Postgres), Vitest + RTL + MSW, Playwright for E2E           |
+| Quality       | ruff, mypy --strict, ESLint, tsc, pre-commit                                             |
+| DevOps        | Docker, docker compose (local), Jenkins CI/CD (declarative `Jenkinsfile`, JCasC, Docker agents), ECR, ECS Fargate, IaC under `infra/` |
+| Observability | structlog JSON logs → CloudWatch; LLM token and cost logging per call                    |
+
+Bedrock model IDs, region and inference profiles live in `Settings`, never in code. Tests never call Bedrock; they use the fake `LLMClient` (see `backend/CLAUDE.md` §13).
+
+## 6. Repository layout
+
+```
+CLAUDE.md                 this file
+specs/NNN-<feature>/      requirements.md, design.md, tasks.md (one folder per feature)
+sprints/sprint-N.md       sprint goal, committed specs, daily log, review, retro
+docs/
+  adr/                    architecture decision records
+  assumptions.md          every assumption and "not disclosed" metric, with its reason
+  validation.md           how outputs were checked, with results
+  ai-workflow.md          AI-assisted dev log: tools, prompts, agents, what was accepted or rejected
+  metrics.md              metric definitions and formulas
+backend/                  FastAPI app, extraction pipeline, metrics (see backend/CLAUDE.md)
+frontend/                 Next.js app (see frontend/CLAUDE.md)
+AI/                       prompt experiments, eval sets and notebooks (not production code)
+infra/                    IaC for AWS
+data/                     local source documents (gitignored; prod copies live in S3)
+docker-compose.yml        local Postgres+pgvector, API, worker, web
+Jenkinsfile               CI/CD pipeline (declarative)
+ci/jenkins/               Jenkins controller image, plugins.txt, casc.yaml (JCasC), agent images
+```
+
+`data/` and `*.pdf` are gitignored. Code must never assume the documents are in the repo. Sources are loaded via a seed script (local folder → S3), and the document catalogue (filename, SHA-256, type, period, version) is committed to `data-catalog.yaml` so the corpus is reproducible.
+
+## 7. Spec-driven workflow
+
+No feature code is written without a spec. For each feature:
+
+1. **Requirements:** `specs/NNN-<feature>/requirements.md` holds the user stories ("As a Board member, I want…") and numbered acceptance criteria (`AC-1`, `AC-2`, …) that are testable. It also lists what is out of scope.
+2. **Design:** `design.md` covers the data model changes (with an ERD in Mermaid), API contracts, UI sketch, sequence diagram for flows, error cases, and the test plan. A significant decision becomes an ADR.
+3. **Tasks:** `tasks.md` is an ordered checklist of small tasks. Each task references the ACs it satisfies and names its tests. Each task should fit in one PR.
+4. **Implement:** work task by task. Tests come first or alongside the code, and each test name references the AC it covers where it helps.
+5. **Verify:** every AC is checked off with evidence (a test name, a screenshot or a command output). The spec is updated if the implementation deviated.
+
+When asked to "start feature X", Claude drafts `requirements.md` first and stops for review before writing the design. When asked to implement, Claude works from `tasks.md` and ticks items off as they land.
+
+## 8. Sprints
+
+We run weekly sprints. Each `sprints/sprint-N.md` holds the goal, the committed specs and tasks, a short daily log, a demo note and a retro. Planned roadmap (adjust at each sprint planning):
+
+| Sprint | Goal |
+| ------ | ---- |
+| 0 | Foundations: repo scaffold, docker compose, Jenkins CI, ADRs for the open decisions, document catalogue, AWS account and IaC skeleton |
+| 1 | Ingestion and parsing: S3 ingest, PDF/DOCX parsing with page maps, classification, data model v1 and migrations |
+| 2 | Extraction and validation: schema-constrained Bedrock extraction, accounting checks, cross-document reconciliation, review UI for flagged facts |
+| 3 | Metrics and API: metrics layer with golden tests, report and metric endpoints, OpenAPI → frontend types |
+| 4 | Board Report UI: auth, dashboard tabs per metric area, period selector, drill-down to source, report and export view |
+| 5 | AI layer and deploy: grounded commentary, Q&A with citations, AWS deploy, E2E tests on the deployed environment |
+| 6 | Hardening and submission: polish, performance and security pass, README, validation write-up, demo script and recording |
+
+## 9. Git and multi-agent workflow
+
+- Branches: `main` holds released, deployable code. `dev` is for integration. Feature branches are `feat/NNN-short-name`, `fix/...` or `chore/...`, cut from `dev`.
+- Commits use Conventional Commits (`feat(extraction): add balance sheet schema`). Commit or push only when asked.
+- Every change goes through a PR into `dev`, the Jenkins status check must be green, and the PR description links the spec and the ACs it covers. `dev` → `main` is the release step and triggers deployment.
+- Parallel work: independent tasks can run in separate git worktrees (one agent per branch). Common splits are backend and frontend for the same spec, or implementation and tests. Before merging, run `/code-review` and reconcile any spec drift.
+- Log notable AI usage in `docs/ai-workflow.md` as you go: which tool or agent, what it was asked, what was kept or changed, and why. The README's "AI-assisted development workflow" section is built from this log.
+
+## 10. Testing and Definition of Done
+
+A task is done when:
+
+- the backend and frontend checks in their CLAUDE.md files pass (ruff, mypy, pytest / lint, tsc, vitest);
+- new behaviour has tests: unit tests for metrics and validators, integration tests against real Postgres (testcontainers) for repositories and the pipeline, and Playwright for user-facing flows;
+- extraction changes are checked against the eval set in `AI/evals/` (hand-verified figures per document), with accuracy reported in the PR;
+- a schema change includes a reviewed Alembic migration and an updated ERD;
+- an API change includes a regenerated `frontend/lib/api/schema.d.ts`;
+- the relevant spec ACs are ticked, and `docs/assumptions.md` or `docs/validation.md` is updated if affected.
+
+Never weaken, skip or delete a failing test to make CI pass. Fix the cause or flag it.
+
+## 11. CI/CD and environments
+
+- **Jenkins setup:** a multibranch pipeline (GitHub Branch Source plugin) discovers branches and PRs through a GitHub webhook and reports each build to the PR as a GitHub status check. The controller is configured entirely in code (`ci/jenkins/`: Dockerfile, `plugins.txt`, `casc.yaml`), so it can be rebuilt from scratch. Nothing is configured by hand in the UI.
+- **Pipeline:** a declarative `Jenkinsfile` at the repo root. Stages run in throwaway Docker agents (`agent { docker { image ... } }`) so builds are reproducible and match local. Keep logic in versioned scripts (e.g. `ci/scripts/*.sh`) rather than long inline Groovy, so every stage can also be run locally.
+- **CI on every PR and branch:** lint, type-check and tests for backend and frontend run as `parallel` stages, with a Postgres+pgvector sidecar for integration tests; then Docker image builds; then Playwright against the compose stack. Publish JUnit and coverage reports to Jenkins.
+- **CD on merge to `main`:** build and push images to ECR, run Alembic migrations as a one-off ECS task, deploy the ECS services, smoke-test the live URL, then require a manual `input` approval before any infrastructure apply.
+- **Credentials:** Jenkins runs on EC2 with an IAM instance role, the equivalent of OIDC: no long-lived AWS keys stored in Jenkins. App secrets live in AWS Secrets Manager or SSM. The GitHub token is the only Jenkins-stored credential, managed through JCasC from an env or secret source. Never use `echo` on credentials, and always use `withCredentials`.
+- **Cost:** stop the Jenkins EC2 instance when idle. The pipeline must also run against a local Jenkins in Docker for development.
+- Environments are `local` (docker compose) and `prod`. Add `staging` only if time allows.
+
+## 12. Security and cost guardrails
+
+- Never commit secrets, `.env` files or source documents. Keep `.env.example` up to date.
+- Least-privilege IAM: the worker may only call Bedrock `InvokeModel` on the models it uses and access its S3 bucket.
+- Log the model, tokens and duration for every LLM call. Never log full prompts that contain document text.
+- Don't run large re-extractions or provision paid AWS resources without saying so first and estimating the cost.
+- Infrastructure changes (`terraform apply`, deploys, deleting AWS resources) need explicit confirmation each time.
+
+## 13. Commands
+
+_Filled in during Sprint 0, once the scaffold exists. Keep this section accurate._
+
+```
+docker compose up -d                 # local stack
+cd backend && uv run pytest          # backend tests
+cd frontend && pnpm test             # frontend tests
+pnpm --dir frontend gen:api          # regenerate API types
+uv run python -m app.cli ingest ...  # load documents (TBD)
+```

@@ -1,0 +1,230 @@
+# 001: Dev environment and app scaffold: Design
+
+| | |
+| --- | --- |
+| **Status** | Approved, 15 Nov 2026 |
+| **Requirements** | [requirements.md](requirements.md) |
+
+## 1. Overview
+
+```mermaid
+flowchart LR
+  browser[Browser :3000] --> web[web: Next.js 15<br/>standalone server]
+  web -- "server-side fetch<br/>API_BASE_URL=http://api:8000" --> api[api: FastAPI / uvicorn :8000]
+  api -- asyncpg --> db[(db: Postgres 16 + pgvector<br/>volume pgdata)]
+  playwright[Playwright on host] --> browser
+  pytest[pytest + testcontainers] -. own throwaway Postgres .-> tdb[(pgvector container)]
+```
+
+The browser never calls the API directly in this spec. All reads happen in Server Components (`frontend/CLAUDE.md` §2), so no CORS configuration is needed yet.
+
+## 2. Repository additions
+
+```
+.gitattributes            *.sh, Dockerfile, *.py → eol=lf (Windows host, Linux containers)
+.editorconfig
+.env.example              root: compose-level variables
+.pre-commit-config.yaml
+docker-compose.yml
+ci/scripts/
+  backend-check.sh        AC-16 gate
+  frontend-check.sh       AC-18 gate
+  e2e.sh                  compose up --wait → playwright → compose down
+backend/
+  pyproject.toml  uv.lock  Dockerfile  .dockerignore  alembic.ini
+  docker-entrypoint.sh    alembic upgrade head && exec uvicorn ...
+  migrations/
+    env.py                async engine from Settings
+    versions/0001_enable_pgvector.py
+  src/app/
+    main.py               create_app() factory + module-level app
+    api/routes/health.py
+    api/router.py
+    core/config.py        Settings, get_settings
+    core/deps.py          DbSession alias
+    core/db.py            engine + session factory
+    core/exceptions.py    DomainError, DatabaseUnavailable, handler
+    core/logging.py       structlog config
+    core/middleware.py    RequestContextMiddleware
+    repositories/health_repository.py
+    services/health_service.py
+    schemas/health.py
+  tests/
+    conftest.py           app/client fixtures, postgres container fixture
+    api/routes/test_health.py
+    integration/test_readiness_db.py
+    migrations/test_migrations.py
+frontend/
+  package.json  pnpm-lock.yaml  next.config.ts  Dockerfile  .dockerignore
+  vitest.config.ts  playwright.config.ts
+  app/layout.tsx  app/page.tsx  app/loading.tsx  app/error.tsx
+  features/system-status/
+    api/fetch-api-readiness.ts
+    components/api-status-badge.tsx
+    types.ts
+  lib/config.ts
+  lib/api/client.ts       openapi-fetch client + ApiError
+  lib/api/schema.d.ts     generated (never hand-edited)
+  tests/msw/server.ts  tests/msw/handlers.ts  tests/setup.ts
+  e2e/smoke.spec.ts
+```
+
+## 3. Backend design
+
+### 3.1 Settings (AC-4)
+
+| Variable | Type | Required | Example / default |
+| --- | --- | --- | --- |
+| `APP_ENV` | `Literal["local","test","prod"]` | yes | `local` |
+| `DATABASE_URL` | `PostgresDsn` (asyncpg scheme) | yes | `postgresql+asyncpg://senus:senus@db:5432/senus` |
+| `LOG_LEVEL` | `Literal["DEBUG","INFO","WARNING","ERROR"]` | no | `INFO` |
+| `LOG_JSON` | `bool` | no | `true` (`false` gives pretty console output locally) |
+| `DB_READY_TIMEOUT_SECONDS` | `float` | no | `2.0` |
+
+`get_settings()` is `lru_cache`d and injected with `Depends`. A missing required variable raises `ValidationError` at import of `create_app()`, so the container exits non-zero (fail fast).
+
+### 3.2 Endpoints (AC-2, AC-3, AC-8)
+
+| Method | Path | 200 response | Error |
+| --- | --- | --- | --- |
+| GET | `/health` | `HealthOut {status: "ok"}` | none |
+| GET | `/health/ready` | `ReadinessOut {status: "ready"}` | 503 `ErrorOut {code: "database_unavailable", detail}` |
+
+Both routes set `summary=`, `response_model=` and `responses={503: {"model": ErrorOut}}`. `ErrorOut` is the shared error schema the frontend generates types from.
+
+### 3.3 Readiness flow (layering per `backend/CLAUDE.md` §1)
+
+```mermaid
+sequenceDiagram
+  participant R as routes/health.py
+  participant S as health_service.check_readiness
+  participant Repo as health_repository.ping_database
+  participant DB as Postgres
+  R->>S: check_readiness(session, timeout)
+  S->>Repo: ping_database(session)
+  Repo->>DB: SELECT 1
+  alt reachable within timeout
+    DB-->>Repo: 1
+    S-->>R: ReadinessOut(status="ready")
+  else timeout / OSError / SQLAlchemyError
+    S--xR: raise DatabaseUnavailable
+    Note over R: global DomainError handler → 503 {code, detail}
+  end
+```
+
+`check_readiness` wraps the ping in `asyncio.timeout(settings.db_ready_timeout_seconds)` so a hung database cannot stall the probe. The 503 test (AC-17) overrides `get_db_session` with a session whose `execute` raises, with no patching.
+
+### 3.4 Errors (AC-5)
+
+`core/exceptions.py` defines `DomainError(status_code=400, code="domain_error")` and `DatabaseUnavailable(503, "database_unavailable")`. One `@app.exception_handler(DomainError)` handles them, and a fallback handler for `RequestValidationError` returns `422 {code: "validation_error", detail}`, so every error shares the same shape.
+
+### 3.5 Logging and request context (AC-6)
+
+`RequestContextMiddleware` is pure ASGI middleware, not `BaseHTTPMiddleware`, to avoid streaming and contextvar pitfalls. For each request it:
+1. reads `X-Request-ID` if present (validated as ≤128 chars, `[A-Za-z0-9-]`), otherwise generates a `uuid4().hex`;
+2. binds `request_id` to structlog contextvars;
+3. on response, sets the `X-Request-ID` header and logs `event="http_request"` with `path`, `method`, `status` and `duration_ms`.
+
+structlog renders JSON when `LOG_JSON=true`. uvicorn's access log is disabled so request lines are not duplicated.
+
+### 3.6 Database and migrations (AC-7, AC-14)
+
+- `core/db.py` creates one `AsyncEngine` per process (`pool_pre_ping=True`) and an `async_sessionmaker(expire_on_commit=False)`. `get_db_session` yields a session per request.
+- Alembic `env.py` builds its async engine from `Settings.database_url`.
+- Migration `0001_enable_pgvector` runs `CREATE EXTENSION IF NOT EXISTS vector` on upgrade and `DROP EXTENSION IF EXISTS vector` on downgrade.
+- `docker-entrypoint.sh` runs `alembic upgrade head` and then `exec uvicorn app.main:app --host 0.0.0.0 --port 8000`. Migrate-on-start is acceptable for local use; in prod, migrations run as a one-off ECS task (CLAUDE.md §11). The entrypoint skips migration when `RUN_MIGRATIONS=false`.
+
+### 3.7 Dependencies
+
+Runtime: `fastapi`, `uvicorn[standard]`, `pydantic-settings`, `sqlalchemy[asyncio]`, `asyncpg`, `alembic`, `structlog`.
+Dev: `pytest`, `pytest-asyncio`, `httpx`, `testcontainers[postgres]`, `mypy`, `ruff`, `pre-commit`.
+Versions are locked in `uv.lock`, with `requires-python = ">=3.12,<3.13"`.
+
+## 4. Frontend design
+
+### 4.1 Config (AC-10)
+
+`lib/config.ts` (`import 'server-only'`) parses `process.env` with Zod:
+
+| Variable | Scope | Example |
+| --- | --- | --- |
+| `API_BASE_URL` | server only | `http://api:8000` in compose, `http://localhost:8000` on the host |
+
+A parse failure throws at module load with the list of missing variables. There are no `NEXT_PUBLIC_` variables yet.
+
+### 4.2 API client and generated types (AC-12)
+
+- `pnpm gen:api` runs `openapi-typescript ${API_BASE_URL:-http://localhost:8000}/openapi.json -o lib/api/schema.d.ts`.
+- `lib/api/client.ts` creates an `openapi-fetch` client typed by `paths`, with `cache: "no-store"` and an `AbortSignal.timeout(3000)`. It exports `ApiError {status, code, detail}`, parsed from the `{code, detail}` body.
+- `schema.d.ts` is committed so that `tsc` passes without a running backend. CI regenerates it and fails on any diff (spec 002).
+
+### 4.3 System status feature (AC-11)
+
+```ts
+// features/system-status/types.ts
+export type ApiReadiness = "ready" | "unavailable";
+```
+
+- `fetchApiReadiness(): Promise<ApiReadiness>` returns `"ready"` on 200 and `"unavailable"` on 503, a network error or a timeout. Expected failure is a value, not an exception, so the page renders the unavailable state instead of `error.tsx`. `error.tsx` is reserved for unexpected faults.
+- `ApiStatusBadge({ readiness })` is a pure presentational Server Component that renders `<p role="status">API: ready</p>` with variant styling via `cva`.
+- `app/page.tsx` is an async Server Component: `const readiness = await fetchApiReadiness()`, then `<ApiStatusBadge readiness={readiness} />`. It sets `export const dynamic = "force-dynamic"` so the status is never statically cached at build time.
+- `loading.tsx` shows a skeleton badge. `error.tsx` is the required client component with a reset button.
+
+### 4.4 Build
+
+`next.config.ts` sets `output: "standalone"` for a small runtime image. ESLint uses `next/core-web-vitals` and `@typescript-eslint/strict`, and Prettier handles formatting.
+
+## 5. Containers and compose (AC-13 to AC-15)
+
+| Service | Image | Healthcheck | Depends on |
+| --- | --- | --- | --- |
+| `db` | `pgvector/pgvector:pg16` (exact tag pinned at implementation) | `pg_isready -U senus` | none |
+| `api` | `backend/Dockerfile` target `runtime` | `python -c "urllib.request.urlopen('http://localhost:8000/health')"` | `db: service_healthy` |
+| `web` | `frontend/Dockerfile` target `runtime` | `node -e "fetch('http://localhost:3000').then(r=>process.exit(r.ok?0:1))"` | `api: service_healthy` |
+
+- **Backend Dockerfile:** the `builder` stage uses the official uv image with Python 3.12 and runs `uv sync --frozen --no-dev` into `/app/.venv`. The `runtime` stage is `python:3.12-slim` and copies the venv and `src/`, running as `USER app` (uid 10001).
+- **Frontend Dockerfile:** `deps` (pnpm install --frozen-lockfile via corepack) → `build` → `runtime` on `node:24-slim`, copying `.next/standalone` and `.next/static`, running as `USER node`.
+- **Compose:** a named volume `pgdata`. Ports 5432, 8000 and 3000 are published to the host for local tooling. Variables come from the root `.env`, with defaults in `.env.example`.
+- `docker compose up -d --wait` is the documented start command, because it blocks until every service is healthy.
+
+## 6. Quality gates and scripts (AC-16, AC-18 to AC-20, NFR-3)
+
+All scripts start with `set -euo pipefail`, are run from the repo root, and have LF line endings (enforced by `.gitattributes`).
+
+| Script | Does |
+| --- | --- |
+| `ci/scripts/backend-check.sh` | `cd backend && uv sync --frozen && ruff format --check && ruff check && mypy --strict src && pytest` |
+| `ci/scripts/frontend-check.sh` | `cd frontend && pnpm install --frozen-lockfile && pnpm lint && pnpm tsc --noEmit && pnpm test` |
+| `ci/scripts/e2e.sh` | `docker compose up -d --build --wait`, then `pnpm --dir frontend test:e2e`, with `trap` running `docker compose down -v` |
+
+On Windows, these run from Git Bash. Jenkins runs them as-is in Linux agents.
+
+**pre-commit** (`.pre-commit-config.yaml`):
+- `astral-sh/ruff-pre-commit` (ruff, ruff-format) on `^backend/`;
+- `gitleaks`;
+- `pre-commit-hooks`: `check-added-large-files`, `end-of-file-fixer`, `check-merge-conflict`, `check-yaml`;
+- a local hook running `pnpm --dir frontend exec eslint` and `prettier --check` on `^frontend/`;
+- a local `fail`-language hook, `forbid-source-documents`, that matches `^data/|\.(pdf|docx)$`.
+
+## 7. Test plan
+
+| AC | Test | Level |
+| --- | --- | --- |
+| AC-2 | `test_health_returns_ok_without_database` | unit (httpx ASGITransport, DB dependency overridden with one that fails if used) |
+| AC-3 | `test_ready_returns_ready_when_database_reachable` | integration (testcontainers pgvector) |
+| AC-3, AC-5 | `test_ready_returns_503_with_error_shape_when_database_unreachable` | unit (dependency override) |
+| AC-4 | `test_settings_rejects_missing_database_url` | unit |
+| AC-6 | `test_request_id_is_echoed_when_provided`, `test_request_id_is_generated_when_absent` | unit |
+| AC-7 | `test_migrations_upgrade_and_downgrade_cleanly`, `test_vector_extension_enabled_after_upgrade` | integration |
+| AC-8 | `test_openapi_routes_declare_summary_and_response_model` | unit (iterates `app.routes`) |
+| AC-10 | `config throws listing missing API_BASE_URL` | Vitest |
+| AC-11, AC-18 | `shows API ready`, `shows API unavailable` (badge); `returns ready on 200`, `returns unavailable on 503`, `returns unavailable on network error` (fetch, MSW) | Vitest + RTL + MSW |
+| AC-13, AC-19 | `landing page shows API ready` | Playwright against compose |
+| AC-15 | `docker compose exec api id -u` is not 0; same for `web` | manual check, recorded in sprint log |
+| AC-20 | stage a dummy `data/x.pdf` → commit is rejected | manual check, recorded in sprint log |
+
+## 8. Risks and decisions
+
+- **testcontainers on Windows** needs Docker Desktop running, and in Jenkins it needs the Docker socket mounted (ADR-0002). Integration tests are marked `@pytest.mark.integration` so they can be selected or skipped explicitly. They are never skipped silently in CI.
+- **Migrate on container start** is a local convenience only. Prod uses a one-off task, as noted in §3.6.
+- **Committed `schema.d.ts`** creates a drift risk. CI's regenerate-and-diff step (spec 002) mitigates it.

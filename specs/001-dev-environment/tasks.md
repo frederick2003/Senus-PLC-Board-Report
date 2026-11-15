@@ -1,0 +1,56 @@
+# 001: Dev environment and app scaffold: Tasks
+
+Each task is one PR into `dev` on branch `feat/001-<task-slug>`. Tick a task only when its listed tests or checks pass, and note the evidence.
+
+**Parallel tracks:** after T1, the backend track (T2–T6) and the frontend track (T7–T10) can run in separate worktrees. T8's generated types need T2 merged first; until then the frontend stubs against a hand-written fixture of the OpenAPI schema. T11 onwards are sequential.
+
+## Track 0: repo hygiene
+
+- [ ] **T1: Repo hygiene and env templates.** Add `.gitattributes` (LF for `*.sh`, `Dockerfile`, `*.py`, `*.ts`, `*.tsx`), `.editorconfig`, root `.env.example`, and `.gitignore` entries for `.env`, `.venv/`, `node_modules/`, `.next/`, `playwright-report/`, `test-results/`. _ACs: NFR-1, NFR-2._ _Check: `git check-attr eol ci/scripts/x.sh` → `lf`._
+
+## Track A: backend
+
+- [ ] **T2: Backend project, settings, app factory and `/health`.** `uv init`, the dependencies from design §3.7, `Settings` + `get_settings`, `create_app()`, `GET /health`, and schemas `HealthOut` and `ErrorOut`. _ACs: AC-1, AC-2, AC-4, AC-8._ _Tests: `test_health_returns_ok_without_database`, `test_settings_rejects_missing_database_url`, `test_openapi_routes_declare_summary_and_response_model`._
+- [ ] **T3: Errors and structured logging.** `DomainError` hierarchy + handler, `RequestValidationError` handler, structlog config, `RequestContextMiddleware`. _ACs: AC-5, AC-6._ _Tests: `test_request_id_is_echoed_when_provided`, `test_request_id_is_generated_when_absent`, `test_validation_error_uses_error_shape`._
+- [ ] **T4: Database session, readiness and Alembic.** `core/db.py`, `DbSession` alias, `ping_database` repository, `check_readiness` service with timeout, `GET /health/ready`, async Alembic env, migration `0001_enable_pgvector`. _ACs: AC-3, AC-7._ _Tests: `test_ready_returns_503_with_error_shape_when_database_unreachable` (unit)._
+- [ ] **T5: Backend integration tests.** A testcontainers fixture (session-scoped pgvector container, migrated) and the `integration` marker. _ACs: AC-3, AC-7, AC-17._ _Tests: `test_ready_returns_ready_when_database_reachable`, `test_migrations_upgrade_and_downgrade_cleanly`, `test_vector_extension_enabled_after_upgrade`._
+- [ ] **T6: Backend Dockerfile and gate script.** Multi-stage non-root image, `docker-entrypoint.sh` (with `RUN_MIGRATIONS` switch), `.dockerignore`, `ci/scripts/backend-check.sh`. _ACs: AC-14, AC-15, AC-16._ _Check: `bash ci/scripts/backend-check.sh` exits 0; image builds; `docker run ... id -u` ≠ 0._
+
+## Track B: frontend
+
+- [ ] **T7: Frontend scaffold and config.** `create-next-app@15` (TS, App Router, Tailwind, ESLint), pnpm `packageManager` pin, feature-folder layout, `@/` aliases, Prettier, `lib/config.ts`, Vitest + RTL + MSW setup. _ACs: AC-9, AC-10._ _Tests: `config throws listing missing API_BASE_URL`._
+- [ ] **T8: API client and type generation.** `openapi-typescript` + `openapi-fetch`, `gen:api` script, `lib/api/client.ts` with `ApiError` parsing `{code, detail}`, and a committed `schema.d.ts` generated from T2/T4. _ACs: AC-12._ _Tests: `parses backend error shape into ApiError`._
+- [ ] **T9: System status feature and landing page.** `fetchApiReadiness`, `ApiStatusBadge` (cva variants), `app/page.tsx` (force-dynamic), `loading.tsx`, `error.tsx`. _ACs: AC-11, AC-18._ _Tests: `shows API ready`, `shows API unavailable`, `returns ready on 200`, `returns unavailable on 503`, `returns unavailable on network error`._
+- [ ] **T10: Frontend Dockerfile and gate script.** Standalone multi-stage non-root image, `.dockerignore`, `ci/scripts/frontend-check.sh`. _ACs: AC-15, AC-18._ _Check: `bash ci/scripts/frontend-check.sh` exits 0; image builds; `id -u` ≠ 0._
+
+## Track C: integration (sequential)
+
+- [ ] **T11: Docker compose stack.** `docker-compose.yml` with `db`, `api` and `web`, healthchecks, `depends_on: service_healthy`, the `pgdata` volume and `.env` wiring. _ACs: AC-13, AC-14._ _Check: `docker compose up -d --build --wait` succeeds cold in under 3 minutes; the page shows "API: ready"; data survives `down` and `up` (without `-v`)._
+- [ ] **T12: Playwright smoke test and e2e script.** `playwright.config.ts` (baseURL `http://localhost:3000`, Chromium only), `e2e/smoke.spec.ts`, `test:e2e` script, `ci/scripts/e2e.sh` with a teardown trap. _ACs: AC-19._ _Tests: `landing page shows API ready`._
+- [ ] **T13: pre-commit hooks.** `.pre-commit-config.yaml` as in design §6, including `forbid-source-documents`. _ACs: AC-20._ _Check: `pre-commit run --all-files` passes; committing a dummy `data/x.pdf` is rejected (record in sprint log)._
+- [ ] **T14: Docs and command reference.** README **Quickstart** (prerequisites with versions, `docker compose up -d --wait`, the three `ci/scripts`, `pnpm gen:api`); fill in CLAUDE.md §13 Commands; log notable AI usage in `docs/ai-workflow.md`. _ACs: AC-21._
+- [ ] **T15: Cross-platform verification.** Run every Quickstart command on Windows (Git Bash + Docker Desktop) and inside a clean Linux container (`docker run --rm -v ...:/repo` with uv, Node and pnpm), and record the evidence in `sprints/sprint-0.md`. Tick every AC in `requirements.md` with its evidence. _ACs: AC-22, all._
+
+## AC coverage
+
+| AC | Tasks |
+| --- | --- |
+| AC-1, AC-2, AC-4, AC-8 | T2 |
+| AC-3 | T4, T5 |
+| AC-5, AC-6 | T3 |
+| AC-7 | T4, T5 |
+| AC-9, AC-10 | T7 |
+| AC-11 | T9 |
+| AC-12 | T8 |
+| AC-13 | T11 |
+| AC-14 | T6, T11 |
+| AC-15 | T6, T10 |
+| AC-16 | T6 |
+| AC-17 | T5 |
+| AC-18 | T9, T10 |
+| AC-19 | T12 |
+| AC-20 | T13 |
+| AC-21 | T14 |
+| AC-22 | T15 |
+| NFR-1, NFR-2 | T1 (and every task) |
+| NFR-3 | T6, T10, T12 |
