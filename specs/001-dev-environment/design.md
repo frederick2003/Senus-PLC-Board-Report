@@ -150,7 +150,7 @@ Versions are locked in `uv.lock`, with `requires-python = ">=3.12,<3.13"`.
 | --- | --- | --- |
 | `API_BASE_URL` | server only | `http://api:8000` in compose, `http://localhost:8000` on the host |
 
-A parse failure throws at module load with the list of missing variables. There are no `NEXT_PUBLIC_` variables yet.
+Config is parsed lazily by `getServerConfig()` (not at module load), so `next build` needs no runtime env. `instrumentation.ts` → `instrumentation-node.ts` validates it once at server start and calls `process.exit(1)` on failure, because Next.js only logs errors thrown from `register()` and keeps serving. There are no `NEXT_PUBLIC_` variables yet.
 
 ### 4.2 API client and generated types (AC-12)
 
@@ -183,7 +183,7 @@ export type ApiReadiness = "ready" | "unavailable";
 | `web` | `frontend/Dockerfile` target `runtime` | `node -e "fetch('http://localhost:3000').then(r=>process.exit(r.ok?0:1))"` | `api: service_healthy` |
 
 - **Backend Dockerfile:** the `builder` stage uses the official uv image with Python 3.12 and runs `uv sync --frozen --no-dev` into `/app/.venv`. The `runtime` stage is `python:3.12-slim` and copies the venv and `src/`, running as `USER app` (uid 10001).
-- **Frontend Dockerfile:** `deps` (pnpm install --frozen-lockfile via corepack) → `build` → `runtime` on `node:24-slim`, copying `.next/standalone` and `.next/static`, running as `USER node`.
+- **Frontend Dockerfile:** `deps` (pnpm install --frozen-lockfile via corepack) → `build` → `runtime` on `node:24-slim`, copying `.next/standalone` and `.next/static`, running as `USER node`. Set `HOSTNAME=0.0.0.0`: the standalone server binds to `$HOSTNAME`, which Docker sets to the container ID, so without it the server is unreachable on `localhost` (healthcheck fails).
 - **Compose:** a named volume `pgdata`. Ports 5432, 8000 and 3000 are published to the host for local tooling. Variables come from the root `.env`, with defaults in `.env.example`.
 - `docker compose up -d --wait` is the documented start command, because it blocks until every service is healthy.
 
