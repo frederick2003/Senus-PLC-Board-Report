@@ -15,3 +15,9 @@ bin-release/
 
 # Docs
 *.pdf
+/data
+
+# Skills
+Project-Requirements.md
+Project-Context.md
+*/Skills.md
