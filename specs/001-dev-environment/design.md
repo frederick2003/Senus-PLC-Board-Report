@@ -37,7 +37,7 @@ backend/
     env.py                async engine from Settings
     versions/0001_enable_pgvector.py
   src/app/
-    main.py               create_app() factory + module-level app
+    main.py               create_app() factory (no module-level app; run with uvicorn --factory)
     api/routes/health.py
     api/router.py
     core/config.py        Settings, get_settings
@@ -132,7 +132,7 @@ structlog renders JSON when `LOG_JSON=true`. uvicorn's access log is disabled so
 - `core/db.py` creates one `AsyncEngine` per process (`pool_pre_ping=True`) and an `async_sessionmaker(expire_on_commit=False)`. `get_db_session` yields a session per request.
 - Alembic `env.py` builds its async engine from `Settings.database_url`.
 - Migration `0001_enable_pgvector` runs `CREATE EXTENSION IF NOT EXISTS vector` on upgrade and `DROP EXTENSION IF EXISTS vector` on downgrade.
-- `docker-entrypoint.sh` runs `alembic upgrade head` and then `exec uvicorn app.main:app --host 0.0.0.0 --port 8000`. Migrate-on-start is acceptable for local use; in prod, migrations run as a one-off ECS task (CLAUDE.md §11). The entrypoint skips migration when `RUN_MIGRATIONS=false`.
+- `docker-entrypoint.sh` runs `alembic upgrade head` and then `exec uvicorn --factory app.main:create_app --host 0.0.0.0 --port 8000`. A factory (not a module-level `app`) means importing `app.main` never reads the environment, so tests build the app with explicit settings. Migrate-on-start is acceptable for local use; in prod, migrations run as a one-off ECS task (CLAUDE.md §11). The entrypoint skips migration when `RUN_MIGRATIONS=false`.
 
 ### 3.7 Dependencies
 
@@ -216,7 +216,7 @@ On Windows, these run from Git Bash. Jenkins runs them as-is in Linux agents.
 | AC-4 | `test_settings_rejects_missing_database_url` | unit |
 | AC-6 | `test_request_id_is_echoed_when_provided`, `test_request_id_is_generated_when_absent` | unit |
 | AC-7 | `test_migrations_upgrade_and_downgrade_cleanly`, `test_vector_extension_enabled_after_upgrade` | integration |
-| AC-8 | `test_openapi_routes_declare_summary_and_response_model` | unit (iterates `app.routes`) |
+| AC-8 | `test_openapi_routes_declare_summary_and_response_model` | unit (asserts on `app.openapi()`: every operation has a summary and a `$ref` 200 schema. FastAPI ≥0.163 includes routers lazily, so `app.routes` no longer exposes `APIRoute`s) |
 | AC-10 | `config throws listing missing API_BASE_URL` | Vitest |
 | AC-11, AC-18 | `shows API ready`, `shows API unavailable` (badge); `returns ready on 200`, `returns unavailable on 503`, `returns unavailable on network error` (fetch, MSW) | Vitest + RTL + MSW |
 | AC-13, AC-19 | `landing page shows API ready` | Playwright against compose |
