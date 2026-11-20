@@ -154,8 +154,8 @@ Config is parsed lazily by `getServerConfig()` (not at module load), so `next bu
 
 ### 4.2 API client and generated types (AC-12)
 
-- `pnpm gen:api` runs `openapi-typescript ${API_BASE_URL:-http://localhost:8000}/openapi.json -o lib/api/schema.d.ts`.
-- `lib/api/client.ts` creates an `openapi-fetch` client typed by `paths`, with `cache: "no-store"` and an `AbortSignal.timeout(3000)`. It exports `ApiError {status, code, detail}`, parsed from the `{code, detail}` body.
+- `pnpm gen:api` runs `openapi-typescript ${API_BASE_URL:-http://localhost:8000}/openapi.json -o lib/api/schema.d.ts`. It does this through `node scripts/gen-api.mjs`, because pnpm runs scripts through `cmd.exe` on Windows, where the shell default `${VAR:-...}` does not work.
+- `lib/api/client.ts` exports `getApiClient()`, which lazily creates an `openapi-fetch` client typed by `paths` (so importing it does not read env at build time), with `cache: "no-store"` and a fresh `AbortSignal.timeout(API_REQUEST_TIMEOUT_MS = 3000)` per request (via a wrapped `fetch`). It exports `ApiError {status, code, detail}` and `toApiError(response, errorBody)`, which parses the `{code, detail}` body with Zod and falls back to `code: "unknown_error"` when the body has another shape.
 - `schema.d.ts` is committed so that `tsc` passes without a running backend. CI regenerates it and fails on any diff (spec 002).
 
 ### 4.3 System status feature (AC-11)
