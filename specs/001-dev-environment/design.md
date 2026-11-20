@@ -116,7 +116,9 @@ sequenceDiagram
 
 ### 3.4 Errors (AC-5)
 
-`core/exceptions.py` defines `DomainError(status_code=400, code="domain_error")` and `DatabaseUnavailable(503, "database_unavailable")`. One `@app.exception_handler(DomainError)` handles them, and a fallback handler for `RequestValidationError` returns `422 {code: "validation_error", detail}`, so every error shares the same shape.
+`core/exceptions.py` defines `DomainError(status_code=400, code="domain_error")` and `DatabaseUnavailable(503, "database_unavailable")`. One `@app.exception_handler(DomainError)` handles them, and a fallback handler for `RequestValidationError` returns `422 {code: "validation_error", detail}`, so every error shares the same shape. `detail` is a one-line summary such as `query.limit: Field required`.
+
+Added in T3 so AC-5's "every error response" also holds for framework errors: a Starlette `HTTPException` handler (unknown routes and wrong methods become `404 {code: "not_found"}` / `405 {code: "method_not_allowed"}`, code derived from the HTTP status phrase), and a catch-all `Exception` handler returning `500 {code: "internal_error", detail: "Internal server error"}` that logs the real error but never returns it. The ruff rule `N818` (Error suffix) is disabled because domain errors are named for the condition (`DatabaseUnavailable`).
 
 ### 3.5 Logging and request context (AC-6)
 
@@ -125,7 +127,9 @@ sequenceDiagram
 2. binds `request_id` to structlog contextvars;
 3. on response, sets the `X-Request-ID` header and logs `event="http_request"` with `path`, `method`, `status` and `duration_ms`.
 
-structlog renders JSON when `LOG_JSON=true`. uvicorn's access log is disabled so request lines are not duplicated.
+If the app raises before sending a response start, the line is still logged (in a `finally`) with `status=500`. That 500 is sent by Starlette's outermost `ServerErrorMiddleware`, so it carries no `X-Request-ID` header; every other response does. `request_id` is bound with `bound_contextvars`, so it is unbound when the request ends.
+
+structlog renders JSON when `LOG_JSON=true` (console renderer otherwise), filters by `LOG_LEVEL`, and is configured from `create_app()` with logger caching off, so repeated configuration (one app per test) and `structlog.testing.capture_logs` both work. uvicorn's access log is disabled (`--no-access-log` in the T6 entrypoint) so request lines are not duplicated.
 
 ### 3.6 Database and migrations (AC-7, AC-14)
 
