@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "gen:api": "node scripts/gen-api.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -17,6 +18,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "next": "15.5.29",
+    "openapi-fetch": "^0.17.0",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "server-only": "^0.0.1",
@@ -37,6 +39,7 @@
     "eslint-config-next": "15.5.29",
     "jsdom": "^31.0.1",
     "msw": "^3.0.6",
+    "openapi-typescript": "^7.13.0",
     "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4",
