@@ -81,7 +81,7 @@ frontend/
 | `LOG_JSON` | `bool` | no | `true` (`false` gives pretty console output locally) |
 | `DB_READY_TIMEOUT_SECONDS` | `float` | no | `2.0` |
 
-`get_settings()` is `lru_cache`d and injected with `Depends`. A missing required variable raises `ValidationError` at import of `create_app()`, so the container exits non-zero (fail fast).
+`load_settings()` is `lru_cache`d and called inside `create_app()` when no explicit `Settings` is passed (tests pass their own). The app keeps its settings on `app.state.settings`, and routes get them through the `get_settings(request)` dependency (`AppSettings` alias in `core/deps.py`), so a test app never sees the process environment. A missing required variable raises `ValidationError` when `create_app()` runs, so the container exits non-zero (fail fast). `DATABASE_URL` must use the `postgresql+asyncpg` scheme.
 
 ### 3.2 Endpoints (AC-2, AC-3, AC-8)
 
@@ -172,7 +172,7 @@ export type ApiReadiness = "ready" | "unavailable";
 
 ### 4.4 Build
 
-`next.config.ts` sets `output: "standalone"` for a small runtime image. ESLint uses `next/core-web-vitals` and `@typescript-eslint/strict`, and Prettier handles formatting.
+`next.config.ts` sets `output: "standalone"` for a small runtime image. ESLint uses `next/core-web-vitals` and `next/typescript`, plus the `typescript-eslint` `strict` preset (`tseslint.configs.strict`), with `--max-warnings=0`. Prettier handles formatting.
 
 ## 5. Containers and compose (AC-13 to AC-15)
 
@@ -194,7 +194,7 @@ All scripts start with `set -euo pipefail`, are run from the repo root, and have
 | Script | Does |
 | --- | --- |
 | `ci/scripts/backend-check.sh` | `cd backend && uv sync --frozen && ruff format --check && ruff check && mypy --strict src && pytest` |
-| `ci/scripts/frontend-check.sh` | `cd frontend && pnpm install --frozen-lockfile && pnpm lint && pnpm tsc --noEmit && pnpm test` |
+| `ci/scripts/frontend-check.sh` | `cd frontend && pnpm install --frozen-lockfile && pnpm format:check && pnpm lint && pnpm tsc --noEmit && pnpm test` |
 | `ci/scripts/e2e.sh` | `docker compose up -d --build --wait`, then `pnpm --dir frontend test:e2e`, with `trap` running `docker compose down -v` |
 
 On Windows, these run from Git Bash. Jenkins runs them as-is in Linux agents.

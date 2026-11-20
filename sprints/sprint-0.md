@@ -10,7 +10,7 @@
 
 | ID | Item | Type | Spec | Status |
 | --- | --- | --- | --- | --- |
-| 001 | Dev environment and app scaffold (backend, frontend, Postgres+pgvector, docker compose, test harnesses, pre-commit) | Spec | `specs/001-dev-environment/` | Requirements approved; design + tasks drafted |
+| 001 | Dev environment and app scaffold (backend, frontend, Postgres+pgvector, docker compose, test harnesses, pre-commit) | Spec | `specs/001-dev-environment/` | In progress: requirements and design approved; T1, T2 and T7 merged (3/15) |
 | 002 | Jenkins CI pipeline (JCasC controller, Docker agents, multibranch + GitHub status checks, parallel quality gates) | Spec | `specs/002-jenkins-ci/` | Not started |
 | ADR-0001 | Record architecture decisions (adopt ADRs) | ADR | `docs/adr/` | Not started |
 | ADR-0002 | CI/CD on Jenkins: hosting (EC2 + instance role), agents, pipeline-as-code | ADR | `docs/adr/` | Not started |
@@ -19,7 +19,7 @@
 | ADR-0005 | Background jobs: SQS + worker vs in-process task runner | ADR | `docs/adr/` | Not started |
 | ADR-0006 | Embedding model and vector store (Bedrock embeddings + pgvector) | ADR | `docs/adr/` | Not started |
 | C-1 | Document catalogue: `data-catalog.yaml` (file, SHA-256, doc type, entity, period, version/status) for all 20 source files | Chore | n/a | Not started |
-| C-2 | Docs skeletons: `docs/assumptions.md`, `docs/validation.md`, `docs/ai-workflow.md`, `docs/metrics.md` | Chore | n/a | Not started |
+| C-2 | Docs skeletons: `docs/assumptions.md`, `docs/validation.md`, `docs/ai-workflow.md`, `docs/metrics.md` | Chore | n/a | In progress: `docs/ai-workflow.md` started (20 Nov) |
 | C-3 | Decide whether `*/CLAUDE.md` files are committed | Decision | n/a | Done: committed (un-ignored 15 Nov) |
 
 ## Stretch
@@ -43,11 +43,12 @@ Domain data model, extraction, metrics, auth implementation, any production depl
 
 ## Daily log
 
+- **Sun 15 Nov (pre-sprint):** CLAUDE.md, Sprint 0 plan and spec 001 committed; requirements and design approved. T1 (repo hygiene) merged (PR #2). T2 (backend scaffold, `/health`) and T7 (frontend scaffold, Zod config) implemented and gated; evidence in `specs/001-dev-environment/tasks.md`.
 - **Mon 16 Nov:**
 - **Tue 17 Nov:**
 - **Wed 18 Nov:**
 - **Thu 19 Nov:**
-- **Fri 20 Nov:**
+- **Fri 20 Nov:** T2 (PR #3) and T7 (PR #4) merged into `dev`. Reviewed T1/T2/T7 against spec 001: all claimed ACs met. Follow-ups in `chore/001-review-fixes`: `@types/node` to `^24`, typescript-eslint `strict` preset added (matches design §4.4), design §3.1 updated to the `load_settings`/`get_settings(request)` split, `format:check` added to the planned `frontend-check.sh`, `docs/ai-workflow.md` started. Confirmed that `pnpm tsc --noEmit` passes on a tree with no `next-env.d.ts` or `.next/`. **Scope risk:** 12 of 15 tasks in 001 remain with two days left. Proposal: finish 001, ADR-0001/0002 and C-1 this sprint; move spec 002 and ADR-0003 to ADR-0006 to Sprint 1 (decide at review).
 
 ## Sprint review
 
