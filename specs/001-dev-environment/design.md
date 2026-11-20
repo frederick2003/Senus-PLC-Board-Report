@@ -90,7 +90,7 @@ frontend/
 | GET | `/health` | `HealthOut {status: "ok"}` | none |
 | GET | `/health/ready` | `ReadinessOut {status: "ready"}` | 503 `ErrorOut {code: "database_unavailable", detail}` |
 
-Both routes set `summary=`, `response_model=` and `responses={503: {"model": ErrorOut}}`. `ErrorOut` is the shared error schema the frontend generates types from.
+Both routes set `summary=` and `response_model=`; `/health/ready` also sets `responses={503: {"model": ErrorOut}}` (`/health` has no documented error, so it declares none). `ErrorOut` is the shared error schema the frontend generates types from.
 
 ### 3.3 Readiness flow (layering per `backend/CLAUDE.md` §1)
 
@@ -114,6 +114,8 @@ sequenceDiagram
 
 `check_readiness` wraps the ping in `asyncio.timeout(settings.db_ready_timeout_seconds)` so a hung database cannot stall the probe. The 503 test (AC-17) overrides `get_db_session` with a session whose `execute` raises, with no patching.
 
+The 503 `detail` names only the failure (`Database did not answer within 2.0s`, `Database is unreachable (OperationalError)`), never the driver message, because asyncpg and SQLAlchemy messages can include the host, user or DSN. The full failure type is logged as `database_unready`. On Windows, a refused connection to `localhost` takes about 2 s (the OS retries), so locally a stopped database often surfaces as the timeout detail rather than the error one.
+
 ### 3.4 Errors (AC-5)
 
 `core/exceptions.py` defines `DomainError(status_code=400, code="domain_error")` and `DatabaseUnavailable(503, "database_unavailable")`. One `@app.exception_handler(DomainError)` handles them, and a fallback handler for `RequestValidationError` returns `422 {code: "validation_error", detail}`, so every error shares the same shape. `detail` is a one-line summary such as `query.limit: Field required`.
@@ -133,8 +135,8 @@ structlog renders JSON when `LOG_JSON=true` (console renderer otherwise), filter
 
 ### 3.6 Database and migrations (AC-7, AC-14)
 
-- `core/db.py` creates one `AsyncEngine` per process (`pool_pre_ping=True`) and an `async_sessionmaker(expire_on_commit=False)`. `get_db_session` yields a session per request.
-- Alembic `env.py` builds its async engine from `Settings.database_url`.
+- `core/db.py` creates one `AsyncEngine` per app (`pool_pre_ping=True`) and an `async_sessionmaker(expire_on_commit=False)`, built in `create_app()` and kept on `app.state.db_engine` / `app.state.db_sessionmaker` (changed in T4 from "per process": per-app, like settings, so each test app gets its own engine and nothing reads the environment). Creating an engine does not connect. The app's lifespan disposes of the engine on shutdown. `get_db_session(request)` yields a session per request from the app's sessionmaker.
+- Alembic `env.py` builds its async engine (`NullPool`) from `Settings.database_url` via `load_settings()`. If `sqlalchemy.url` is set on the Alembic `Config` programmatically, that wins, so integration tests can migrate a throwaway container without touching the environment. `alembic.ini` holds no URL. `target_metadata = None` until the first ORM models land. Offline mode (`--sql`) is supported. Revision files are named `<rev>_<slug>.py`.
 - Migration `0001_enable_pgvector` runs `CREATE EXTENSION IF NOT EXISTS vector` on upgrade and `DROP EXTENSION IF EXISTS vector` on downgrade.
 - `docker-entrypoint.sh` runs `alembic upgrade head` and then `exec uvicorn --factory app.main:create_app --host 0.0.0.0 --port 8000`. A factory (not a module-level `app`) means importing `app.main` never reads the environment, so tests build the app with explicit settings. Migrate-on-start is acceptable for local use; in prod, migrations run as a one-off ECS task (CLAUDE.md §11). The entrypoint skips migration when `RUN_MIGRATIONS=false`.
 

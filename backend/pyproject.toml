@@ -24,7 +24,7 @@ packages = ["src/app"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["src", "tests"]
+src = ["src", "tests", "migrations"]
 # Markdown code blocks (e.g. CLAUDE.md examples) are documentation, not code to reformat.
 extend-exclude = ["*.md"]
 
