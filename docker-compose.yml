@@ -1,0 +1,101 @@
+# Local stack for spec 001 (design §5): Postgres + pgvector, the FastAPI api and the Next.js web.
+#
+#   cp .env.example .env
+#   docker compose up -d --build --wait     # blocks until all three services are healthy
+#   docker compose down                     # keeps the pgdata volume; add -v to wipe it
+#
+# Every variable comes from the root .env (template: .env.example). Required ones use
+# ${VAR:?...}, so a missing .env fails at `docker compose config` with a clear message.
+# Host ports are published on 127.0.0.1 only and are overridable (DB_PORT, API_PORT, WEB_PORT).
+
+name: senus
+
+services:
+  db:
+    # Exact tag (NFR-2): pgvector 0.8.7 on Postgres 16, Debian trixie like the app images.
+    image: pgvector/pgvector:0.8.7-pg16-trixie
+    restart: unless-stopped
+    # The postgres entrypoint starts as root, fixes data-dir ownership, then drops to the
+    # postgres user with gosu, so it keeps only the capabilities that needs (design §5).
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE, SETGID, SETUID]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is not set; run `cp .env.example .env`}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set; run `cp .env.example .env`}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is not set; run `cp .env.example .env`}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # $$ defers expansion to the container shell, which has the POSTGRES_* values above.
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+
+  api:
+    build:
+      context: ./backend
+      target: runtime
+    restart: unless-stopped
+    # Non-root, and listens on a port above 1024: no capabilities and no setuid escalation.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      # Built from the POSTGRES_* values so the password lives in one place in .env.
+      # The host is the compose service name. The password is used as-is in the URL, so
+      # keep it URL-safe (no @ : / ? #) or percent-encode it.
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:?run `cp .env.example .env`}:${POSTGRES_PASSWORD:?run `cp .env.example .env`}@db:5432/${POSTGRES_DB:?run `cp .env.example .env`}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_JSON: ${LOG_JSON:-true}
+      DB_READY_TIMEOUT_SECONDS: ${DB_READY_TIMEOUT_SECONDS:-2.0}
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # Same probe as the image HEALTHCHECK. Each probe logs one http_request line, so the
+      # steady-state interval is 30s; start_interval keeps cold start fast.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+
+  web:
+    build:
+      context: ./frontend
+      target: runtime
+    restart: unless-stopped
+    # Non-root, and listens on a port above 1024: no capabilities and no setuid escalation.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment:
+      # Server-side only; inside compose the API is reached by service name.
+      API_BASE_URL: http://api:8000
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      # Same probe as the image HEALTHCHECK. `/` calls the API's /health/ready on every
+      # request (so each probe also logs an api request line), but still returns 200 when
+      # the API is unavailable: this tracks the web server only.
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+
+volumes:
+  pgdata:
