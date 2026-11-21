@@ -1,0 +1,21 @@
+# Only what the Dockerfile copies belongs in the build context.
+.venv/
+**/__pycache__/
+**/*.py[cod]
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+tests/
+.env
+.env.*
+.git
+.gitignore
+.gitattributes
+.pre-commit-config.yaml
+Dockerfile
+.dockerignore
+CLAUDE.md
+*.log
