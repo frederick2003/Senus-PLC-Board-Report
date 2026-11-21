@@ -40,15 +40,21 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
     PORT=3000
 
+# A dedicated system user, matching the backend (uid/gid 10001): no home directory and no
+# login shell, unlike the base image's `node` user (uid 1000, /bin/bash, writable home), and
+# a uid that cannot collide with a typical first host user on bind mounts.
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --no-create-home --home-dir /nonexistent \
+        --shell /usr/sbin/nologin app
+
 WORKDIR /app
 
-# Owned by root and read-only to the node user: the server never needs to write here.
+# Owned by root and read-only to the app user: the server never needs to write here.
 # There is no public/ directory yet; copy it here when one is added.
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 
-# The base image's built-in non-root user (uid 1000).
-USER node
+USER app
 
 EXPOSE 3000
 
