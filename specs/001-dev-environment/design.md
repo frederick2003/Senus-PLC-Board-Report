@@ -214,9 +214,13 @@ All scripts start with `set -euo pipefail`, resolve the repo root from their own
 | --- | --- |
 | `ci/scripts/backend-check.sh` | `cd backend && uv sync --frozen && ruff format --check . && ruff check . && mypy --strict src tests && pytest` (tests are type-checked too, as in T2–T5; pytest includes the integration tests, so Docker must be reachable) |
 | `ci/scripts/frontend-check.sh` | `cd frontend && pnpm install --frozen-lockfile && pnpm format:check && pnpm lint && pnpm tsc --noEmit && pnpm test` |
-| `ci/scripts/e2e.sh` | `docker compose up -d --build --wait`, then `pnpm --dir frontend test:e2e`, with `trap` running `docker compose down -v` |
+| `ci/scripts/e2e.sh` | `docker compose up -d --build --wait`, then `pnpm test:e2e` in `frontend/`, with `trap` running `docker compose down -v` |
 
 On Windows, these run from Git Bash. Jenkins runs them as-is in Linux agents.
+
+**e2e as implemented (T12):**
+- `frontend/playwright.config.ts`: Chromium only, `testDir: "e2e"`, no `webServer` (the script owns the stack). `baseURL` is `PLAYWRIGHT_BASE_URL` if set, else `http://127.0.0.1:${WEB_PORT:-3000}`: `127.0.0.1` rather than `localhost` because compose binds IPv4 only and Windows may resolve `localhost` to `::1`, and `WEB_PORT` because the published port is configurable (§5). `forbidOnly` and `retries: 2` when `CI` is set; trace `on-first-retry`, screenshot on failure. Reporters: `list`, `html` (`playwright-report/`, `open: "never"`) and `junit` to `frontend/test-results/junit/e2e.xml` (published by spec 002); other artefacts go to `test-results/artifacts/`. All three output dirs are git-, Prettier- and ESLint-ignored, and the config is excluded from the image build context.
+- `ci/scripts/e2e.sh`: copies `.env.example` to `.env` if there is none (and removes it on exit only in that case), takes `WEB_PORT` from the environment, else from `.env`, else 3000, and exports it for Playwright. Steps: `docker compose up -d --build --wait`, then from inside `frontend/` (not `pnpm --dir frontend`: under corepack the pnpm version is picked from the working directory's `package.json`, and at the repo root a different global pnpm runs and fails with `ERR_PNPM_BAD_PM_VERSION`) `pnpm install --frozen-lockfile`, `playwright install chromium` (idempotent; browsers are not in the repo), `pnpm test:e2e`. The `EXIT` trap prints `docker compose ps --all` and the last 100 log lines per service on failure, then runs `docker compose down -v --remove-orphans` and keeps the original exit code. Built images are kept, so the next run is warm. `pnpm test:e2e:install` runs `playwright install --with-deps chromium` for a fresh Linux agent (it needs root for the system libraries); the script itself installs only the browser.
 
 **pre-commit** (`.pre-commit-config.yaml`):
 - `astral-sh/ruff-pre-commit` (ruff, ruff-format) on `^backend/`;
@@ -238,7 +242,7 @@ On Windows, these run from Git Bash. Jenkins runs them as-is in Linux agents.
 | AC-8 | `test_openapi_routes_declare_summary_and_response_model` | unit (asserts on `app.openapi()`: every operation has a summary and a `$ref` 200 schema. FastAPI ≥0.163 includes routers lazily, so `app.routes` no longer exposes `APIRoute`s) |
 | AC-10 | `config throws listing missing API_BASE_URL` | Vitest |
 | AC-11, AC-18 | `shows API ready`, `shows API unavailable` (badge); `returns ready on 200`, `returns unavailable on 503`, `returns unavailable on network error` (fetch, MSW) | Vitest + RTL + MSW |
-| AC-13, AC-19 | `landing page shows API ready` | Playwright against compose |
+| AC-13, AC-19 | `landing page shows API ready` (waits for the text "API: ready", since the loading skeleton is also `role="status"`) | Playwright against compose, via `ci/scripts/e2e.sh` |
 | AC-15 | `docker compose exec api id -u` is not 0; same for `web` | manual check, recorded in sprint log |
 | AC-20 | stage a dummy `data/x.pdf` → commit is rejected | manual check, recorded in sprint log |
 
