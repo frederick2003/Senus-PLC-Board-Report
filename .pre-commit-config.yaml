@@ -1,0 +1,53 @@
+# pre-commit hooks (spec 001 AC-20, design §6). Install once per clone:
+#   cd backend && uv run pre-commit install
+# Run on everything:
+#   cd backend && uv run pre-commit run --all-files
+# These are fast staged-file checks. The full gates (mypy, tests, tsc) stay in ci/scripts/.
+# Keep the ruff rev in step with the ruff version in backend/uv.lock.
+
+default_install_hook_types: [pre-commit]
+
+repos:
+  - repo: local
+    hooks:
+      # Source documents live in data/ (gitignored) and S3, never in git (CLAUDE.md §6, §12).
+      # Runs first so a blocked file is reported even if other hooks would also fail.
+      - id: forbid-source-documents
+        name: forbid source documents (data/, *.pdf, *.docx)
+        language: fail
+        entry: Source documents must not be committed (load them via the seed script into S3)
+        files: (?i)(^data/|\.(pdf|docx)$)
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: end-of-file-fixer
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.5
+    hooks:
+      - id: ruff-check
+        files: ^backend/
+      - id: ruff-format
+        files: ^backend/
+
+  - repo: local
+    hooks:
+      # Uses the frontend's own pnpm install, so ESLint and Prettier match frontend-check.sh.
+      # Needs `pnpm install` in frontend/ first.
+      - id: frontend-lint-format
+        name: frontend eslint + prettier
+        language: system
+        entry: bash ci/scripts/pre-commit-frontend.sh
+        files: ^frontend/
+        types: [text]
+        # One ESLint process: type-aware linting is slow to start, so parallel batches cost more.
+        require_serial: true

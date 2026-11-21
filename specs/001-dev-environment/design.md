@@ -226,8 +226,10 @@ On Windows, these run from Git Bash. Jenkins runs them as-is in Linux agents.
 - `astral-sh/ruff-pre-commit` (ruff, ruff-format) on `^backend/`;
 - `gitleaks`;
 - `pre-commit-hooks`: `check-added-large-files`, `end-of-file-fixer`, `check-merge-conflict`, `check-yaml`;
-- a local hook running `pnpm --dir frontend exec eslint` and `prettier --check` on `^frontend/`;
-- a local `fail`-language hook, `forbid-source-documents`, that matches `^data/|\.(pdf|docx)$`.
+- a local hook on `^frontend/` text files, `ci/scripts/pre-commit-frontend.sh`. It strips the `frontend/` prefix, runs from inside `frontend/` (the corepack issue above, so not `pnpm --dir frontend`), and runs `prettier --check --ignore-unknown` on all of them and `eslint --max-warnings=0 --no-warn-ignored` on the JS/TS ones. Both always run, so one attempt reports everything. It is `require_serial`, because type-aware ESLint is slow to start and parallel batches cost more;
+- a local `fail`-language hook, `forbid-source-documents`, that matches `(?i)(^data/|\.(pdf|docx)$)`. It is listed first.
+
+Hook revisions are pinned; the ruff rev matches the ruff version in `backend/uv.lock`, so the hook and `backend-check.sh` agree. pre-commit itself is a backend dev dependency: install with `cd backend && uv run pre-commit install`, and run everything with `uv run --project backend pre-commit run --all-files`. The hooks are fast staged-file checks; mypy, tsc and the tests stay in the `ci/scripts` gates.
 
 ## 7. Test plan
 
