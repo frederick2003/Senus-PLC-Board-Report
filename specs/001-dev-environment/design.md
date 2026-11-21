@@ -180,7 +180,7 @@ export type ApiReadiness = "ready" | "unavailable";
 
 ### 4.4 Build
 
-`next.config.ts` sets `output: "standalone"` for a small runtime image. ESLint uses `next/core-web-vitals` and `next/typescript`, plus the `typescript-eslint` `strict` preset (`tseslint.configs.strict`), with `--max-warnings=0`. Prettier handles formatting.
+`next.config.ts` sets `output: "standalone"` for a small runtime image. It also sets `outputFileTracingExcludes` for `typescript`: Next traces it into the standalone server because it can load a TS config, but the standalone `server.js` inlines the config at build time, so the runtime never needs it (T10). `pnpm build` runs inside `frontend/Dockerfile`, not in the gate script, because the standalone trace step needs symlinks that a Windows host without Developer Mode refuses. ESLint uses `next/core-web-vitals` and `next/typescript`, plus the `typescript-eslint` `strict` preset (`tseslint.configs.strict`), with `--max-warnings=0`. Prettier handles formatting.
 
 ## 5. Containers and compose (AC-13 to AC-15)
 
@@ -188,14 +188,14 @@ export type ApiReadiness = "ready" | "unavailable";
 | --- | --- | --- | --- |
 | `db` | `pgvector/pgvector:pg16` (exact tag pinned at implementation) | `pg_isready -U senus` | none |
 | `api` | `backend/Dockerfile` target `runtime` | `python -c "urllib.request.urlopen('http://localhost:8000/health')"` | `db: service_healthy` |
-| `web` | `frontend/Dockerfile` target `runtime` | `node -e "fetch('http://localhost:3000').then(r=>process.exit(r.ok?0:1))"` | `api: service_healthy` |
+| `web` | `frontend/Dockerfile` target `runtime` | `node -e "fetch('http://localhost:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"` | `api: service_healthy` |
 
 - **Backend Dockerfile:** the `builder` stage runs `uv sync --frozen --no-dev --no-install-project` (dependency layer, cached), then copies the sources and runs `uv sync --frozen --no-dev` into `/app/.venv` with `UV_COMPILE_BYTECODE=1` and `UV_LINK_MODE=copy`. The `runtime` stage copies the venv, `src/`, `alembic.ini`, `migrations/` and the entrypoint, and runs as `USER app` (uid/gid 10001); the app files stay root-owned and read-only to that user. As implemented in T6:
   - Both stages are `python:3.12.16-slim-trixie`, and the builder copies the `uv` binary from `ghcr.io/astral-sh/uv:0.13.7` (rather than using the uv-python image), so the venv's interpreter symlinks resolve identically in both stages. Tags are exact (NFR-2); digests are not pinned yet (spec 002 can add them with automated bumps). Both are `ARG`s (`PYTHON_IMAGE`, `UV_IMAGE`).
   - The project is installed editable, so the venv points at `/app/src`, which the runtime copies to the same path.
   - The runtime image has no uv and no dev dependencies (`pytest`, `ruff`, `mypy`, `httpx`, `testcontainers` all fail to import). Size ~70 MB compressed (`docker images` reports ~300 MB unpacked).
   - The image has a `HEALTHCHECK` using the same `urllib` probe on `/health` as compose; compose may override it. Each probe produces one `http_request` log line.
-- **Frontend Dockerfile:** `deps` (pnpm install --frozen-lockfile via corepack) → `build` → `runtime` on `node:24-slim`, copying `.next/standalone` and `.next/static`, running as `USER node`. Set `HOSTNAME=0.0.0.0`: the standalone server binds to `$HOSTNAME`, which Docker sets to the container ID, so without it the server is unreachable on `localhost` (healthcheck fails).
+- **Frontend Dockerfile:** `deps` (pnpm install --frozen-lockfile via corepack, with a pnpm store cache mount) → `build` → `runtime`, all on `node:24.22.3-trixie-slim` (an exact tag, Debian trixie like the backend), copying `.next/standalone` and `.next/static` root-owned, running as a dedicated system user `app` (uid/gid 10001, no home, `nologin` shell; it matches the backend, unlike the base image's `node` user with `/bin/bash` and a writable home). The image has a `HEALTHCHECK` with the probe above; `/` still returns 200 when the API is unavailable, so it tracks the web server only. Set `HOSTNAME=0.0.0.0`: the standalone server binds to `$HOSTNAME`, which Docker sets to the container ID, so without it the server is unreachable on `localhost` (healthcheck fails).
 - **Compose:** a named volume `pgdata`. Ports 5432, 8000 and 3000 are published to the host for local tooling. Variables come from the root `.env`, with defaults in `.env.example`.
 - `docker compose up -d --wait` is the documented start command, because it blocks until every service is healthy.
 
