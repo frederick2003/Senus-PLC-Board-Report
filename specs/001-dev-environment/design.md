@@ -171,10 +171,11 @@ Config is parsed lazily by `getServerConfig()` (not at module load), so `next bu
 export type ApiReadiness = "ready" | "unavailable";
 ```
 
-- `fetchApiReadiness(): Promise<ApiReadiness>` returns `"ready"` on 200 and `"unavailable"` on 503, a network error or a timeout. Expected failure is a value, not an exception, so the page renders the unavailable state instead of `error.tsx`. `error.tsx` is reserved for unexpected faults.
+- `fetchApiReadiness(): Promise<ApiReadiness>` returns `"ready"` on 2xx and `"unavailable"` on 503 (or any other non-2xx), a network error (`TypeError`) or a timeout (`DOMException` `TimeoutError`), logging a one-line `console.warn` with the `ApiError` code and detail or the error name. Expected failure is a value, not an exception, so the page renders the unavailable state instead of `error.tsx`. Any other exception (e.g. `ConfigError`) is rethrown, because `error.tsx` is reserved for unexpected faults.
 - `ApiStatusBadge({ readiness })` is a pure presentational Server Component that renders `<p role="status">API: ready</p>` with variant styling via `cva`.
 - `app/page.tsx` is an async Server Component: `const readiness = await fetchApiReadiness()`, then `<ApiStatusBadge readiness={readiness} />`. It sets `export const dynamic = "force-dynamic"` so the status is never statically cached at build time.
-- `loading.tsx` shows a skeleton badge. `error.tsx` is the required client component with a reset button.
+- `loading.tsx` shows a skeleton badge (`role="status"`, `aria-busy`, visually hidden "Checking API…"). `error.tsx` is the required client component with a reset button.
+- The page, `loading.tsx` and `error.tsx` share the centred `<main>` through `components/ui/page-shell.tsx` (frontend/CLAUDE.md §10: repeated class strings become a component).
 
 ### 4.4 Build
 

@@ -5,20 +5,18 @@ import { z } from "zod";
 
 import { getServerConfig } from "@/lib/config";
 
-import type { paths } from "@/lib/api/schema";
+import type { components, paths } from "@/lib/api/schema";
 import type { Client } from "openapi-fetch";
 
 export const API_REQUEST_TIMEOUT_MS = 3000;
 export const UNKNOWN_ERROR_CODE = "unknown_error";
 
 // The backend's `ErrorOut` body. Parsed with Zod because error bodies are untrusted (a proxy
-// can answer with HTML). Once T4 publishes `ErrorOut` in OpenAPI, add
-// `satisfies z.ZodType<components["schemas"]["ErrorOut"]>` so this stays tied to the
-// generated type.
+// can answer with HTML). `satisfies` keeps it tied to the generated type.
 const errorBodySchema = z.object({
   code: z.string(),
   detail: z.string(),
-});
+}) satisfies z.ZodType<components["schemas"]["ErrorOut"]>;
 
 /** A non-2xx backend response, carrying the backend's `{code, detail}` error shape. */
 export class ApiError extends Error {
