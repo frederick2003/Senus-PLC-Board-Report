@@ -8,8 +8,9 @@ These rules apply to code you write or change in this directory. Don't refactor 
 - Stack: Tailwind + `cva`/`clsx`, Zod, React Hook Form, TanStack Query, Vitest + React Testing Library + MSW, Playwright.
 - Work is not done until this passes cleanly:
   ```
-  pnpm lint && pnpm tsc --noEmit && pnpm test
+  pnpm format:check && pnpm lint && pnpm tsc --noEmit && pnpm test
   ```
+  CI runs `bash ci/scripts/frontend-check.sh` (the same checks). Run pnpm from inside `frontend/`, not with `pnpm --dir frontend`.
 - Backend types come from the FastAPI OpenAPI schema. After any backend API change, regenerate them with `pnpm gen:api` (writes `lib/api/schema.d.ts`). Never hand-edit that file.
 - Layout:
   ```

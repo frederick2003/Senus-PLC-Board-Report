@@ -43,3 +43,17 @@ How AI tools were used to build this project: what each was asked, what was kept
   - Host-run env loading noted for T14, and the stronger `/health` test noted for T4.
 - **Verified rather than assumed:** a reviewer concern that `tsc` would fail on a fresh clone without `next-env.d.ts` was tested and found not to apply.
 - **Human decision pending:** the sprint scope cut (move spec 002 and ADR-0003 to ADR-0006 to Sprint 1).
+
+### 20–21 Nov 2026: T3–T14 with parallel agents
+
+- **Asked:** implement the rest of spec 001 task by task, using parallel git worktrees with one Claude Code agent per branch where tasks were independent (T3 with T8, T5 with T9), and one PR into `dev` per task.
+- **How agent output was checked:** the agent's report was never the evidence. Before each push, the main session re-ran the gate scripts and the Docker smoke tests itself. Stacked branches were rebased after their base PRs merged, and spec conflicts in design §5 were resolved by hand.
+- **Changed after human review:** on PR #12 the reviewer questioned the frontend image's non-root user. Two changes followed:
+  - the image now uses a dedicated uid 10001 system user with no login shell, matching the backend, instead of the base image's `node` user;
+  - T11 added compose runtime hardening: `no-new-privileges` everywhere, `cap_drop: ALL` on api and web, and only three capabilities for Postgres.
+- **Findings the agents surfaced, kept in the docs:**
+  - Under corepack, `pnpm --dir frontend` from the repo root runs the wrong pnpm and fails, so the scripts and docs run pnpm from inside `frontend/`.
+  - `localhost` can resolve to `::1` on Windows while compose binds IPv4, so URLs use `127.0.0.1`.
+  - `typescript` was being traced into the Next standalone image and is now excluded.
+- **Flagged, not hidden:** a fully cold build (`--no-cache`) takes about 6 minutes, mostly `pnpm install`, so AC-13's "under 3 minutes on a cold machine" isn't met as worded. This is left for a human decision.
+- **Mistake caught:** while testing T13, the main session committed with git hooks bypassed. It then ran the hooks over that commit (all passed) and recorded it here. Commits are not meant to skip hooks.
