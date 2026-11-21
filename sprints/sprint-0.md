@@ -10,7 +10,7 @@
 
 | ID | Item | Type | Spec | Status |
 | --- | --- | --- | --- | --- |
-| 001 | Dev environment and app scaffold (backend, frontend, Postgres+pgvector, docker compose, test harnesses, pre-commit) | Spec | `specs/001-dev-environment/` | In progress: requirements and design approved; T1, T2 and T7 merged (3/15) |
+| 001 | Dev environment and app scaffold (backend, frontend, Postgres+pgvector, docker compose, test harnesses, pre-commit) | Spec | `specs/001-dev-environment/` | In progress: requirements and design approved; T1–T12 merged (12/15); T13 implemented |
 | 002 | Jenkins CI pipeline (JCasC controller, Docker agents, multibranch + GitHub status checks, parallel quality gates) | Spec | `specs/002-jenkins-ci/` | Not started |
 | ADR-0001 | Record architecture decisions (adopt ADRs) | ADR | `docs/adr/` | Not started |
 | ADR-0002 | CI/CD on Jenkins: hosting (EC2 + instance role), agents, pipeline-as-code | ADR | `docs/adr/` | Not started |
@@ -49,6 +49,7 @@ Domain data model, extraction, metrics, auth implementation, any production depl
 - **Wed 18 Nov:**
 - **Thu 19 Nov:**
 - **Fri 20 Nov:** T2 (PR #3) and T7 (PR #4) merged into `dev`. Reviewed T1/T2/T7 against spec 001: all claimed ACs met. Follow-ups in `chore/001-review-fixes`: `@types/node` to `^24`, typescript-eslint `strict` preset added (matches design §4.4), design §3.1 updated to the `load_settings`/`get_settings(request)` split, `format:check` added to the planned `frontend-check.sh`, `docs/ai-workflow.md` started. Confirmed that `pnpm tsc --noEmit` passes on a tree with no `next-env.d.ts` or `.next/`. **Scope risk:** 12 of 15 tasks in 001 remain with two days left. Proposal: finish 001, ADR-0001/0002 and C-1 this sprint; move spec 002 and ADR-0003 to ADR-0006 to Sprint 1 (decide at review).
+- **Sat 21 Nov:** Review fixes (PR #5) and T3–T6 and T8–T12 merged into `dev` (PRs #6–#14). T13 (pre-commit): the hooks pass on all files. A real `git commit` of a dummy `data/x.pdf` was rejected by `forbid-source-documents`, and gitleaks caught a fake AWS key. Evidence is in `specs/001-dev-environment/tasks.md`.
 
 ## Sprint review
 
