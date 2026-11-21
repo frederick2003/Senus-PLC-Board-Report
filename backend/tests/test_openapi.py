@@ -33,3 +33,11 @@ def test_openapi_schema_documents_health_endpoint(app: FastAPI) -> None:
     documented_paths = {path for path, _, _ in collect_operations(app)}
 
     assert "/health" in documented_paths
+
+
+def test_openapi_readiness_documents_503_with_error_shape(app: FastAPI) -> None:
+    operation = app.openapi()["paths"]["/health/ready"]["get"]
+
+    error_schema = operation["responses"]["503"]["content"]["application/json"]["schema"]
+
+    assert error_schema == {"$ref": "#/components/schemas/ErrorOut"}
