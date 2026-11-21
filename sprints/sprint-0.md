@@ -10,7 +10,7 @@
 
 | ID | Item | Type | Spec | Status |
 | --- | --- | --- | --- | --- |
-| 001 | Dev environment and app scaffold (backend, frontend, Postgres+pgvector, docker compose, test harnesses, pre-commit) | Spec | `specs/001-dev-environment/` | In progress: requirements and design approved; T1–T12 merged (12/15); T13 in review (PR #15); T14 implemented |
+| 001 | Dev environment and app scaffold (backend, frontend, Postgres+pgvector, docker compose, test harnesses, pre-commit) | Spec | `specs/001-dev-environment/` | In progress: requirements and design approved; All 15 tasks implemented and every AC verified (`requirements.md` §Verification); T1–T12 merged, T13–T15 in review |
 | 002 | Jenkins CI pipeline (JCasC controller, Docker agents, multibranch + GitHub status checks, parallel quality gates) | Spec | `specs/002-jenkins-ci/` | Not started |
 | ADR-0001 | Record architecture decisions (adopt ADRs) | ADR | `docs/adr/` | Not started |
 | ADR-0002 | CI/CD on Jenkins: hosting (EC2 + instance role), agents, pipeline-as-code | ADR | `docs/adr/` | Not started |
@@ -50,6 +50,24 @@ Domain data model, extraction, metrics, auth implementation, any production depl
 - **Thu 19 Nov:**
 - **Fri 20 Nov:** T2 (PR #3) and T7 (PR #4) merged into `dev`. Reviewed T1/T2/T7 against spec 001: all claimed ACs met. Follow-ups in `chore/001-review-fixes`: `@types/node` to `^24`, typescript-eslint `strict` preset added (matches design §4.4), design §3.1 updated to the `load_settings`/`get_settings(request)` split, `format:check` added to the planned `frontend-check.sh`, `docs/ai-workflow.md` started. Confirmed that `pnpm tsc --noEmit` passes on a tree with no `next-env.d.ts` or `.next/`. **Scope risk:** 12 of 15 tasks in 001 remain with two days left. Proposal: finish 001, ADR-0001/0002 and C-1 this sprint; move spec 002 and ADR-0003 to ADR-0006 to Sprint 1 (decide at review).
 - **Sat 21 Nov:** Review fixes (PR #5) and T3–T6 and T8–T12 merged into `dev` (PRs #6–#14). T13 (pre-commit): the hooks pass on all files. A real `git commit` of a dummy `data/x.pdf` was rejected by `forbid-source-documents`, and gitleaks caught a fake AWS key. Evidence is in `specs/001-dev-environment/tasks.md`.
+- **Sat 21 Nov (T15, AC-22):** I ran every Quickstart and CLAUDE.md §13 command in a fresh clone of `feat/001-docs`, using one script per platform, with exit code and duration recorded per step.
+
+  | Step | Windows 11, Git Bash, Docker Desktop 28.4 | Linux container (`node:24.22.3-trixie-slim`, uv 0.13.7) |
+  | --- | --- | --- |
+  | Ports (WEB/DB/API) | 13000 / 15432 / 8000 (3000 and 5432 in use) | 3000 / 15432 / 8000 |
+  | `docker compose up -d --build --wait` | ✓ 23 s (warm build cache) | ✓ 334 s (near-cold build: 101 s `pnpm install`) |
+  | Page "API: ready", `/health`, `/health/ready`, `/docs` | ✓ | ✓ |
+  | `down`, then `up -d --wait` (built images), `down -v` | ✓ 13 s up | ✓ 20 s up |
+  | `backend-check.sh` | ✓ 37 passed | ✗ 3 integration errors with `--network host`; ✓ 37 passed on the bridge network with `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal` |
+  | `frontend-check.sh` | ✓ 14 passed | ✓ 14 passed |
+  | `pnpm test:e2e:install` | n/a | ✓ |
+  | `e2e.sh` | ✓ 1 passed | ✓ 1 passed |
+  | `pytest -m "not integration"` | ✓ 34 passed | ✓ 34 passed |
+  | `pre-commit install` + `run --all-files` | ✓ all hooks pass | ✓ all hooks pass |
+  | Host run: `up db`, `alembic upgrade head`, `uvicorn`, `pnpm dev` | ✓ `ready`, "API: ready" | ✓ `ready`, "API: ready" |
+  | `pnpm gen:api` | ✓ no diff | ✓ no diff |
+
+  The Linux failure came from the harness: Docker Desktop host networking doesn't forward testcontainers' random ports. The README now says how to run the gates inside a container, and spec 002 needs this for Jenkins agents. **Spec 001 is complete** pending merge of the open PRs.
 
 ## Sprint review
 
