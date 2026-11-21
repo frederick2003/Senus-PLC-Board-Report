@@ -11,6 +11,7 @@ tests/
 **/*.test.ts
 **/*.test.tsx
 vitest.config.mts
+playwright.config.ts
 *.tsbuildinfo
 next-env.d.ts
 .env
