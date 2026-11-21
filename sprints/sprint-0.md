@@ -10,7 +10,7 @@
 
 | ID | Item | Type | Spec | Status |
 | --- | --- | --- | --- | --- |
-| 001 | Dev environment and app scaffold (backend, frontend, Postgres+pgvector, docker compose, test harnesses, pre-commit) | Spec | `specs/001-dev-environment/` | In progress: requirements and design approved; T1–T12 merged (12/15); T13 implemented |
+| 001 | Dev environment and app scaffold (backend, frontend, Postgres+pgvector, docker compose, test harnesses, pre-commit) | Spec | `specs/001-dev-environment/` | In progress: requirements and design approved; T1–T12 merged (12/15); T13 in review (PR #15); T14 implemented |
 | 002 | Jenkins CI pipeline (JCasC controller, Docker agents, multibranch + GitHub status checks, parallel quality gates) | Spec | `specs/002-jenkins-ci/` | Not started |
 | ADR-0001 | Record architecture decisions (adopt ADRs) | ADR | `docs/adr/` | Not started |
 | ADR-0002 | CI/CD on Jenkins: hosting (EC2 + instance role), agents, pipeline-as-code | ADR | `docs/adr/` | Not started |

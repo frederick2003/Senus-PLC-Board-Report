@@ -7,8 +7,9 @@ These rules apply to code you write or change in this directory. Don't refactor 
 - Python 3.12, managed with `uv`. Async SQLAlchemy 2.0 with `asyncpg`; migrations with Alembic.
 - Work is not done until this passes cleanly:
   ```
-  uv run ruff format . && uv run ruff check --fix . && uv run mypy --strict src && uv run pytest
+  uv run ruff format . && uv run ruff check --fix . && uv run mypy --strict src tests && uv run pytest
   ```
+  `pytest` includes the testcontainers integration tests, so Docker must be running; `-m "not integration"` skips them. CI runs `bash ci/scripts/backend-check.sh` (the same checks, with `ruff format --check`).
 - Any change to an ORM model needs a migration: `uv run alembic revision --autogenerate -m "<what changed>"`. Review the generated file before keeping it.
 - Layout:
   ```

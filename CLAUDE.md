@@ -163,12 +163,18 @@ Never weaken, skip or delete a failing test to make CI pass. Fix the cause or fl
 
 ## 13. Commands
 
-_Filled in during Sprint 0, once the scaffold exists. Keep this section accurate._
+Run from the repo root in Bash (Git Bash on Windows) unless a `cd` is shown. The README Quickstart has the details.
 
 ```
-docker compose up -d                 # local stack
-cd backend && uv run pytest          # backend tests
-cd frontend && pnpm test             # frontend tests
-pnpm --dir frontend gen:api          # regenerate API types
+cp .env.example .env && docker compose up -d --build --wait   # local stack: http://127.0.0.1:3000
+docker compose down                  # stop, keep data (add -v to delete the database volume)
+bash ci/scripts/backend-check.sh     # backend gate: ruff, mypy --strict, pytest (needs Docker)
+bash ci/scripts/frontend-check.sh    # frontend gate: prettier, eslint, tsc, vitest
+bash ci/scripts/e2e.sh               # compose stack + Playwright, then tears down (down -v)
+cd backend && uv run pytest -m "not integration"   # fast backend tests, no Docker
+cd backend && uv run pre-commit install            # install git hooks (once per clone)
+cd frontend && pnpm gen:api          # regenerate lib/api/schema.d.ts (backend on :8000)
 uv run python -m app.cli ingest ...  # load documents (TBD)
 ```
+
+Run pnpm from inside `frontend/`, never with `pnpm --dir frontend` from the root: corepack picks the pnpm version from the current directory's `package.json`.
