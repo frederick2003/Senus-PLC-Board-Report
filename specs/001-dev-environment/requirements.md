@@ -6,6 +6,7 @@
 | **Sprint** | 0 |
 | **Depends on** | none |
 | **Unblocks** | 002 (Jenkins CI), every later feature spec |
+| **Linear** | [001 Dev environment and app scaffold](https://linear.app/myzentry/project/001-dev-environment-and-app-scaffold-19d9737c27c3) (tasks SEN-2 to SEN-17) |
 
 ## Context
 
