@@ -13,7 +13,7 @@ The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 c
 
 | ID | Item | Type | Linear | Status |
 | --- | --- | --- | --- | --- |
-| ADR-0001 | Record architecture decisions (adopt ADRs) | ADR | SEN-18 | In review |
+| ADR-0001 | Record architecture decisions (adopt ADRs) | ADR | SEN-18 | **Done** (PR #21) |
 | ADR-0002 | CI/CD on Jenkins | ADR | SEN-19 | Not started |
 | ADR-0005 | Background jobs: SQS + worker vs in-process | ADR | SEN-24 | Not started |
 | ADR-0006 | Embedding model and vector store | ADR | SEN-25 | Not started |
