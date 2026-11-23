@@ -20,7 +20,7 @@ The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 c
 | C-1 | Document catalogue `data-catalog.yaml` | Chore | SEN-20 | Not started |
 | C-2 | Docs skeletons (`assumptions`, `validation`, `metrics`) | Chore | SEN-21 | In progress (`ai-workflow.md` done) |
 | C-4 | Request Bedrock model access (Claude + embeddings) and set an AWS billing alarm. Founder step, from the Sprint 0 retro | Chore | SEN-28 | Not started |
-| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | Not started (no spec yet) |
+| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | Requirements approved; design and tasks in review (T0–T11) |
 
 ## Stretch
 
@@ -47,6 +47,14 @@ Extraction, metrics, auth implementation, any AWS resources or deploys, except t
 - **Mon 23 Nov:** Sprint 0 closed (SEN-26). This file drafted from the carried-over items. Scope confirmed by the founder as proposed; C-4 (Bedrock access) added from the retro; the Sprint 0 retro finalised (SEN-27).
 - **Mon 23 Nov (later):** ADR-0001 written (SEN-18): `docs/adr/` with README index and template; CLAUDE.md §4 and `.coderabbit.yaml` point to it.
 - **Mon 23 Nov (later):** ADR-0001 accepted and merged (PR #21). ADR-0002 drafted (SEN-19) after the founder chose: local first then EC2, host Docker socket, smee.io relay, and a GitHub App.
+- **Mon 23 Nov (later):** ADR-0002 accepted and merged (PR #22) after three CodeRabbit rounds. Spec 002 `requirements.md` drafted (20 ACs, 4 open questions); it stops for review before the design.
+- **Mon 23 Nov (later):** Spec 002 requirements approved, with the founder's answers to all open questions:
+  - the repo goes public within the spec;
+  - E2E on every PR, one `Jenkins` check, full CI on `main`;
+  - ADR-0007 written this sprint;
+  - 2 executors plus an E2E lock.
+
+  `design.md` and `tasks.md` drafted (12 tasks, T0–T11). **Capacity risk:** that is about Sprint 0's whole throughput, so it gets a mid-sprint check on Thu 26 Nov.
 - **Tue 24 Nov:**
 - **Wed 25 Nov:**
 - **Thu 26 Nov:**
