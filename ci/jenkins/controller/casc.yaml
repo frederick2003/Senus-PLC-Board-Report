@@ -1,0 +1,32 @@
+# Jenkins Configuration as Code for the Senus controller (spec 002 design §4).
+# This file is the whole configuration: nothing is set in the UI (AC-2, AC-3).
+# Secret values are never written here (AC-5). `${name}` is resolved by JCasC from the Docker
+# secret /run/secrets/<name>, or from an environment variable of the same name.
+#
+# T1 scope: security and the controller itself. Later tasks add the agent node (T2), GitHub
+# credentials and the webhook secret (T3/T4), the multibranch job (T4) and the e2e lock (T7).
+
+jenkins:
+  systemMessage: "Senus Board Report CI. Configured as code from ci/jenkins/ (spec 002); changes made in the UI are lost on rebuild."
+  # The controller never runs builds; everything runs on the agent (AC-4, ADR-0002 §2).
+  numExecutors: 0
+  mode: EXCLUSIVE
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "admin"
+          name: "Admin"
+          password: "${admin-password}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      # No anonymous access to anything, including /api/json (AC-4).
+      allowAnonymousRead: false
+  # CSRF protection (AC-4). The default crumb issuer takes no options on this LTS.
+  crumbIssuer: "standard"
+  disableRememberMe: true
+  markupFormatter: "plainText"
+
+unclassified:
+  location:
+    url: "${JENKINS_URL:-http://127.0.0.1:8080/}"

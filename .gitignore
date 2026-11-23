@@ -56,3 +56,8 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Local Jenkins (spec 002): secrets and local env never leave the machine (AC-5)
+ci/jenkins/secrets/*
+!ci/jenkins/secrets/README.md
+ci/jenkins/.env
