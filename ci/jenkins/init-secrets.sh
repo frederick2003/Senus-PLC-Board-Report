@@ -47,14 +47,30 @@ own_for_container "${admin_password_file}"
 # SSH key pair the controller uses to start the agent (design §3, T2). The private key becomes
 # the JCasC credential `agent-ssh`; the public key is authorised on the agent at start-up.
 agent_key_file="${secrets_dir}/agent-ssh-key"
-if [[ -f "${agent_key_file}" ]]; then
-    echo "==> [init-secrets] agent-ssh-key exists, leaving it unchanged"
+agent_pub_file="${agent_key_file}.pub"
+if [[ -f "${agent_key_file}" && -f "${agent_pub_file}" ]]; then
+    echo "==> [init-secrets] agent-ssh-key pair exists, leaving it unchanged"
+elif [[ -f "${agent_key_file}" ]]; then
+    # ssh-keygen writes the private key before the public one, so an interrupted first run can
+    # leave only the private key. Re-derive the public key from it instead of skipping, or
+    # compose could never supply the agent's required `agent-ssh-key.pub` secret.
+    # On native Linux the private key may already belong to uid 1000 (own_for_container), so
+    # reading it can need sudo.
+    if [[ -r "${agent_key_file}" ]]; then
+        ssh-keygen -y -f "${agent_key_file}" > "${agent_pub_file}"
+    else
+        echo "==> [init-secrets] reading agent-ssh-key needs sudo to rebuild the public key"
+        sudo ssh-keygen -y -f "${agent_key_file}" > "${agent_pub_file}"
+    fi
+    echo "==> [init-secrets] agent-ssh-key.pub was missing: rebuilt it from agent-ssh-key"
 else
+    # A fresh pair. Any orphaned public key without its private key is replaced.
+    rm -f "${agent_pub_file}"
     ssh-keygen -q -t ed25519 -N "" -C "senus-ci-controller" -f "${agent_key_file}"
     echo "==> [init-secrets] created agent-ssh-key and agent-ssh-key.pub (ed25519)"
 fi
 own_for_container "${agent_key_file}"
-own_for_container "${agent_key_file}.pub"
+own_for_container "${agent_pub_file}"
 
 echo "==> [init-secrets] done: ${secrets_dir}"
 if [[ "$(uname -s)" == "Linux" && "$(id -u)" != "${CONTAINER_UID}" ]]; then

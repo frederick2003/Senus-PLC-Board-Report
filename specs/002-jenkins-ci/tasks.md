@@ -87,6 +87,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - **Gotchas, recorded in design §4:**
     1. JCasC substitutes **every** `${…}` in `casc.yaml`, including those in inline job-dsl pipeline scripts. Builds #1–#2 failed with an empty `--group-add` until the variables were escaped as `^${…}`. The real `Jenkinsfile` is read from the repo, so it isn't affected.
     2. job-dsl **does not delete** a job that is removed from `casc.yaml`. It stayed in `jenkins_home` until `down -v`. T4 must handle this for AC-3's rebuild check.
+  - **CodeRabbit follow-up: recovering a half-made key pair.** `ssh-keygen` writes the private key first, so an interrupted run could leave no `.pub`. The script then skipped generation, and compose couldn't supply the agent's secret. Now a missing `.pub` is rebuilt from the private key (`ssh-keygen -y`, with `sudo` if a non-root Linux user can't read the uid-1000 file). Checked: a complete pair is left unchanged; on Windows, deleting the `.pub` rebuilds the same key; on Linux as root, the rebuilt key matches, both files are `600 1000:1000`, and the agent reconnects with the rebuilt key after `--force-recreate`.
 - [ ] **T3: Secrets, smee and the GitHub App runbook.**
   - `ci/jenkins/secrets/` git-ignored (with a README), and `ci/jenkins/.env.example`.
   - The `smee` service, pinned.
