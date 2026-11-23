@@ -6,7 +6,7 @@
 #   docker compose -f ci/jenkins/docker-compose.yml down        # keeps build history
 #   docker compose -f ci/jenkins/docker-compose.yml down -v     # full reset (config is code)
 #
-# T1 scope: the controller. T2 adds the agent; T3 adds the smee relay.
+# T1: the controller. T2: the SSH build agent. T3 adds the smee relay.
 
 name: senus-ci
 
@@ -28,6 +28,10 @@ services:
       - jenkins_home:/var/jenkins_home
     secrets:
       - admin-password
+      - agent-ssh-key
+    depends_on:
+      agent:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:8080/login"]
       interval: 30s
@@ -36,9 +40,35 @@ services:
       start_period: 120s
       start_interval: 3s
 
+  agent:
+    build: ./agent
+    image: senus-ci-agent:local
+    restart: unless-stopped
+    # No published ports: the controller reaches sshd as agent:22 on this project's network.
+    volumes:
+      # Builds run on the HOST's Docker engine through this socket (ADR-0002 §3, accepted risk).
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Must be a NAMED volume, not a bind mount: docker-workflow gives stage containers
+      # `--volumes-from <agent>`, so workspaces appear at the same path in them (design §3).
+      - agent_work:/home/jenkins/agent
+    secrets:
+      - agent-ssh-key.pub
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -x sshd >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
+
 volumes:
   jenkins_home:
+  agent_work:
 
 secrets:
   admin-password:
     file: ./secrets/admin-password
+  agent-ssh-key:
+    file: ./secrets/agent-ssh-key
+  agent-ssh-key.pub:
+    file: ./secrets/agent-ssh-key.pub

@@ -44,6 +44,47 @@ else
 fi
 own_for_container "${admin_password_file}"
 
+# SSH key pair the controller uses to start the agent (design §3, T2). The private key becomes
+# the JCasC credential `agent-ssh`; the public key is authorised on the agent at start-up.
+agent_key_file="${secrets_dir}/agent-ssh-key"
+agent_pub_file="${agent_key_file}.pub"
+# A pair counts as complete only if the public key is non-empty: an empty .pub (left by an
+# older version of this script) is treated as missing and rebuilt.
+if [[ -f "${agent_key_file}" && -s "${agent_pub_file}" ]]; then
+    echo "==> [init-secrets] agent-ssh-key pair exists, leaving it unchanged"
+elif [[ -f "${agent_key_file}" ]]; then
+    # ssh-keygen writes the private key before the public one, so an interrupted first run can
+    # leave only the private key. Re-derive the public key from it instead of skipping, or
+    # compose could never supply the agent's required `agent-ssh-key.pub` secret.
+    # On native Linux the private key may already belong to uid 1000 (own_for_container), so
+    # reading it can need sudo.
+    # Derive into a temporary file in the same directory and move it into place only on
+    # success, so a failed or cancelled attempt (e.g. a declined sudo prompt) leaves no .pub
+    # behind and the next run retries.
+    pub_tmp="$(mktemp "${secrets_dir}/.agent-ssh-key.pub.XXXXXX")"
+    trap 'rm -f "${pub_tmp}"' EXIT
+    if [[ -r "${agent_key_file}" ]]; then
+        derive=(ssh-keygen -y -f "${agent_key_file}")
+    else
+        echo "==> [init-secrets] reading agent-ssh-key needs sudo to rebuild the public key"
+        derive=(sudo ssh-keygen -y -f "${agent_key_file}")
+    fi
+    if ! "${derive[@]}" > "${pub_tmp}" || [[ ! -s "${pub_tmp}" ]]; then
+        echo "==> [init-secrets] could not rebuild agent-ssh-key.pub; nothing changed, re-run to retry" >&2
+        exit 1
+    fi
+    mv -f "${pub_tmp}" "${agent_pub_file}"
+    trap - EXIT
+    echo "==> [init-secrets] agent-ssh-key.pub was missing: rebuilt it from agent-ssh-key"
+else
+    # A fresh pair. Any orphaned public key without its private key is replaced.
+    rm -f "${agent_pub_file}"
+    ssh-keygen -q -t ed25519 -N "" -C "senus-ci-controller" -f "${agent_key_file}"
+    echo "==> [init-secrets] created agent-ssh-key and agent-ssh-key.pub (ed25519)"
+fi
+own_for_container "${agent_key_file}"
+own_for_container "${agent_pub_file}"
+
 echo "==> [init-secrets] done: ${secrets_dir}"
 if [[ "$(uname -s)" == "Linux" && "$(id -u)" != "${CONTAINER_UID}" ]]; then
     echo "==> [init-secrets] read the admin password with: sudo cat ${admin_password_file}"

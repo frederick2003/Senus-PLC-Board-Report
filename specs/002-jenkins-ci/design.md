@@ -100,6 +100,10 @@ docs/runbooks/
 
 Secret values come from Docker secrets (`/run/secrets/<name>`). Non-secret IDs come from `.env`. `casc.yaml` contains only `${…}` references (AC-5).
 
+**JCasC gotchas (found in T2):**
+- **Every `${…}` is substituted, including inside job-dsl scripts.** An inline pipeline in `casc.yaml` must escape its own Groovy interpolation as `^${…}`, or JCasC silently replaces it with an empty string. The real `Jenkinsfile` is read from the repo, not from `casc.yaml`, so it isn't affected.
+- **job-dsl doesn't delete jobs that are removed from `casc.yaml`.** They persist in `jenkins_home`. T4 must make the job set follow the config (AC-3), either by having the seed manage removals or by documenting `down -v` for job changes.
+
 **Plugins (`plugins.txt`).** The set: configuration-as-code, job-dsl, workflow-aggregator, pipeline-model-definition, github, github-branch-source, github-checks, checks-api, docker-workflow, ssh-slaves, lockable-resources, junit, coverage, timestamper, ws-cleanup, credentials-binding.
 
 They are resolved once with `jenkins-plugin-cli --plugins <names> --list` against the pinned LTS. Then **every** resolved plugin, dependencies included, is written into `plugins.txt` as `name:version`. `check-plugin-pins.sh` fails on any line without `:<version>`, or with `latest`. Updating plugins is a deliberate PR (NFR-2).
@@ -193,7 +197,7 @@ pipeline {
 `DOCKER_ARGS` is a top-level constant:
 `-v /var/run/docker.sock:/var/run/docker.sock --group-add <socket gid> --add-host=host.docker.internal:host-gateway`
 
-- **Socket group ID:** the agent's entrypoint writes it to `/home/jenkins/agent/docker-gid`, and the pipeline reads it once.
+- **Socket group ID:** the agent's entrypoint writes it to `/home/jenkins/agent/docker-gid`. A first `Prepare` stage on `label 'docker'` reads it once into a top-level Groovy variable, and later stages build their `args` from that variable. T2's smoke build proved this works (`--group-add 0`). On Docker Desktop the socket's group is 0, so `jenkins` and the stage containers join group `root`. This is within ADR-0002's accepted risk: anything that can reach the socket already controls the host's engine.
 - **`--add-host`:** makes `host.docker.internal` resolve on a Linux host as well as on Docker Desktop. testcontainers' Postgres publishes on all interfaces, so the backend stage reaches it through the host gateway in both places (NFR-3).
 
 The `Jenkinsfile` contains no gate logic. Every `steps` block runs one script inside its timeout (AC-11). Jenkins' default checkout runs at the start of each stage with an `agent`, so the source, including that stage's `ci/images/<name>/Dockerfile`, is in the workspace before the stage image is built. This is why the pipeline doesn't use `skipDefaultCheckout()`: with it, and with workspaces cleaned after every stage, a `dockerfile` agent would find no Dockerfile and the stage would fail before running anything. `main` runs the same pipeline (decision 4).
