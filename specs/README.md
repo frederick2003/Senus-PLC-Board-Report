@@ -70,6 +70,8 @@ Sprints stay weekly and are planned in `sprints/sprint-N.md`. In Linear they app
 
 When an item slips, change its prefix and milestone at sprint review, and note it in the sprint file.
 
+Each sprint file is mirrored by a Linear team document, `Sprint N: <title>`. The end-of-sprint routine (closing the file, updating Linear, mirroring the document, opening the next sprint) is in CLAUDE.md §8.
+
 ## How agents use this
 
 - Before starting a task issue, read its spec (linked from the Linear Project), then the Project's latest comments, then the issue's comments.
