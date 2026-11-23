@@ -55,7 +55,7 @@ Deliverables are a deployed URL on AWS, a public GitHub repo, a README (architec
 - **Pipeline stages** (each a named, separately testable function in `backend/src/app/llm/` or `services/extraction/`): `ingest` (hash and store in S3, register the document) → `parse` (text, tables and page map from PDF/DOCX) → `classify` (doc type, period, entity) → `extract` (schema-constrained Claude call returning Pydantic models) → `validate` (accounting identities and cross-document checks) → `load` (upsert facts with provenance) → `embed` (chunks into pgvector for RAG).
 - **Metrics layer:** a pure Python module, one function per metric, documented formulas, with golden-value tests against hand-checked figures.
 - **AI layer:** commentary generation and a Q&A assistant over pgvector retrieval plus structured facts, with citations.
-- Architectural decisions go in `docs/adr/NNNN-title.md`. Open decisions to settle in Sprint 0: IaC tool (Terraform or CDK), auth (Cognito or app-managed JWT), queue (SQS with a worker or an in-process task runner), and embedding model.
+- Architectural decisions go in `docs/adr/NNNN-title.md`, following ADR-0001 and `docs/adr/README.md`: Nygard format, one decision per file, accepted ADRs never edited (supersede them instead). Cite an ADR by its ID rather than restating its reasoning. Decisions still open, scheduled for Sprint 1: CI/CD on Jenkins (ADR-0002), IaC tool (ADR-0003, Terraform or CDK), auth (ADR-0004, Cognito or app-managed JWT), background jobs (ADR-0005, SQS with a worker or an in-process runner), and embedding model (ADR-0006).
 
 ## 5. Tech stack
 

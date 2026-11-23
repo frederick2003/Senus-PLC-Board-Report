@@ -161,6 +161,18 @@ reviews:
           open to 0.0.0.0/0 beyond the load balancer).
         - Secrets come from Secrets Manager or SSM, never from variables committed to the repo.
 
+    - path: "docs/adr/**"
+      instructions: |
+        ADR rules (ADR-0001):
+        - One decision per file, named `NNNN-kebab-case-title.md`, with Context, Decision and
+          Consequences sections, plus Options considered when there was a real choice.
+        - Status is Proposed while in review and Accepted before merge.
+        - An Accepted ADR is immutable: flag any change to it other than its status line or
+          links. A changed decision needs a new ADR that supersedes it.
+        - The index in `docs/adr/README.md` must list the ADR with its current status.
+        - The Decision should state the concrete settings later specs need (versions, regions,
+          names), and the Consequences should name follow-up work and what would make us revisit.
+
     - path: "specs/**"
       instructions: |
         Acceptance criteria must be observable and say how they are verified (a named test, a
