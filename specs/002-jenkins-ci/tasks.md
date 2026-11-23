@@ -58,7 +58,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - **CodeRabbit follow-ups:**
     - **Pinned plugins on every start.** `jenkins_home` persists `plugins/`, and the image only copies a reference plugin when it is newer, so a persisted newer or removed plugin could outlive its pin. A new `controller/entrypoint.sh` clears `plugins/` before handing over to the image's own `tini` + `jenkins.sh`. Check: plant `zz-stale-plugin.jpi` in the volume and restart → the log shows "resetting …"; the file is gone; the controller is healthy; and `/pluginManager/api/json` shows **92 installed = 92 pinned, 0 version mismatches, 0 unpinned**. The compose comment on the volume is corrected.
     - **`init-secrets.sh`.** It sets `umask 077` before creating anything, so the file is never briefly 0644 (CWE-377). On native Linux it hands secret files to uid 1000, the Jenkins container user, and keeps them 0600, since bind-mounted secrets keep host ownership. Checked in `debian:trixie-slim` as root with `umask 022`: `admin-password` is `600` owned `1000:1000`, `secrets/` is `700`, and a re-run leaves the file unchanged. A non-root Linux user is asked for `sudo`. Docker Desktop needs neither step.
-- [ ] **T2: SSH agent with Docker.**
+- [x] **T2: SSH agent with Docker.** (SEN-31)
   - `ci/jenkins/agent/Dockerfile`, `jenkins/ssh-agent` with the Docker CLI and compose plugin, pinned.
   - `entrypoint.sh` adds `jenkins` to the socket's group and writes `docker-gid`.
   - The `agent_work` named volume.
@@ -71,6 +71,22 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - the smoke build passes and runs `on docker-agent`;
   - the file is visible from the agent (proves `--volumes-from`, design §11);
   - the smoke job is removed before merge.
+
+  _Evidence (23 Nov), Windows + Docker Desktop 28.4:_
+  - **Images.** `jenkins/ssh-agent:9.8.0-jdk21` is the same image as today's `latest-jdk21` (Debian trixie, Java 21, `jenkins` uid 1000). It adds `docker-ce-cli 5:28.4.0` (matching the host engine), `docker-buildx-plugin 0.39.1` and `docker-compose-plugin 5.8.0`, all pinned.
+  - **Keys.** `init-secrets.sh` adds an ed25519 key pair with the same rules as the admin password (`umask 077`, never overwritten, given to uid 1000 on Linux). The private key is the JCasC credential `agent-ssh`. The public key reaches the agent as a Docker secret, and the entrypoint exports it for `setup-sshd`.
+  - **Start-up.** `up -d --build --wait` brings both services up healthy. `/computer/docker-agent/api/json` shows `offline: false` and `numExecutors: 2`. The launch log says `Launcher: SSHLauncher … Agent successfully connected and online`. The entrypoint logs `jenkins added to group root (gid 0)`: on Docker Desktop the socket's group is 0, so the existing `root` group is reused (design §3).
+  - **Smoke build (`t2-smoke` #3: SUCCESS).**
+    - A first stage on `docker-agent` read `docker-gid` = `0`.
+    - The `agent { docker { image 'docker:28.4.0-cli' … } }` stage logged `docker-agent seems to be running inside container bfbb2767…`. It ran `docker run … -u 1000:1000 --group-add 0 --volumes-from bfbb2767…`, inside a stage container (`4ffb8862…`) with `uid=1000 groups=0(root),1000`. `docker version` → `server 28.4.0`, and it wrote `smoke.txt`.
+    - A later stage running directly on the agent read the same path: `written-in-stage-container`.
+
+    **This proves design §11's `--volumes-from` assumption, so no fallback is needed.** It also proves a value read in one stage can feed a later stage's `args` (design §6.1).
+  - **Rebuild.** After `down -v` (no `senus-ci` volumes left) and `up` again: healthy in 51 s, the agent online **3 s** later with no manual step, and `docker-gid` recreated. Anonymous access is still 403. `check-plugin-pins.sh` still reports 92 pinned.
+  - **The smoke job is removed** from `casc.yaml`. After `down -v`/`up`, `/api/json` lists no jobs.
+  - **Gotchas, recorded in design §4:**
+    1. JCasC substitutes **every** `${…}` in `casc.yaml`, including those in inline job-dsl pipeline scripts. Builds #1–#2 failed with an empty `--group-add` until the variables were escaped as `^${…}`. The real `Jenkinsfile` is read from the repo, so it isn't affected.
+    2. job-dsl **does not delete** a job that is removed from `casc.yaml`. It stayed in `jenkins_home` until `down -v`. T4 must handle this for AC-3's rebuild check.
 - [ ] **T3: Secrets, smee and the GitHub App runbook.**
   - `ci/jenkins/secrets/` git-ignored (with a README), and `ci/jenkins/.env.example`.
   - The `smee` service, pinned.

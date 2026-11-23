@@ -3,8 +3,8 @@
 # Secret values are never written here (AC-5). `${name}` is resolved by JCasC from the Docker
 # secret /run/secrets/<name>, or from an environment variable of the same name.
 #
-# T1 scope: security and the controller itself. Later tasks add the agent node (T2), GitHub
-# credentials and the webhook secret (T3/T4), the multibranch job (T4) and the e2e lock (T7).
+# T1: security and the controller. T2: the SSH agent node. Later: GitHub credentials and the
+# webhook secret (T3/T4), the multibranch job (T4) and the e2e lock (T7).
 
 jenkins:
   systemMessage: "Senus Board Report CI. Configured as code from ci/jenkins/ (spec 002); changes made in the UI are lost on rebuild."
@@ -26,7 +26,39 @@ jenkins:
   crumbIssuer: "standard"
   disableRememberMe: true
   markupFormatter: "plainText"
+  # The one build agent (design §3): sshd in the `agent` container, reached over the compose
+  # network. 2 executors so a build's two gate stages run in parallel (decision 6).
+  nodes:
+    - permanent:
+        name: "docker-agent"
+        nodeDescription: "SSH agent with the host Docker socket (ci/jenkins/agent)"
+        labelString: "docker"
+        mode: EXCLUSIVE
+        numExecutors: 2
+        remoteFS: "/home/jenkins/agent"
+        retentionStrategy: "always"
+        launcher:
+          ssh:
+            host: "agent"
+            port: 22
+            credentialsId: "agent-ssh"
+            javaPath: "/opt/java/openjdk/bin/java"
+            launchTimeoutSeconds: 60
+            maxNumRetries: 10
+            retryWaitTime: 15
+            # The agent is inside this compose network and is recreated on every rebuild, so its
+            # host key changes by design; pinning it would break AC-3's rebuild (design §4).
+            sshHostKeyVerificationStrategy: "nonVerifyingKeyVerificationStrategy"
 
-unclassified:
-  location:
-    url: "${JENKINS_URL:-http://127.0.0.1:8080/}"
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - basicSSHUserPrivateKey:
+              scope: SYSTEM
+              id: "agent-ssh"
+              description: "Controller -> agent SSH key (ci/jenkins/secrets/agent-ssh-key)"
+              username: "jenkins"
+              privateKeySource:
+                directEntry:
+                  privateKey: "${agent-ssh-key}"

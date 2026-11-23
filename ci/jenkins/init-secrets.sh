@@ -44,6 +44,18 @@ else
 fi
 own_for_container "${admin_password_file}"
 
+# SSH key pair the controller uses to start the agent (design §3, T2). The private key becomes
+# the JCasC credential `agent-ssh`; the public key is authorised on the agent at start-up.
+agent_key_file="${secrets_dir}/agent-ssh-key"
+if [[ -f "${agent_key_file}" ]]; then
+    echo "==> [init-secrets] agent-ssh-key exists, leaving it unchanged"
+else
+    ssh-keygen -q -t ed25519 -N "" -C "senus-ci-controller" -f "${agent_key_file}"
+    echo "==> [init-secrets] created agent-ssh-key and agent-ssh-key.pub (ed25519)"
+fi
+own_for_container "${agent_key_file}"
+own_for_container "${agent_key_file}.pub"
+
 echo "==> [init-secrets] done: ${secrets_dir}"
 if [[ "$(uname -s)" == "Linux" && "$(id -u)" != "${CONTAINER_UID}" ]]; then
     echo "==> [init-secrets] read the admin password with: sudo cat ${admin_password_file}"
