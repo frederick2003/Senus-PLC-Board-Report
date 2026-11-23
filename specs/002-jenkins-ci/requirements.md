@@ -2,7 +2,8 @@
 
 | | |
 | --- | --- |
-| **Status** | In review, 23 Nov 2026 |
+| **Status** | Approved, 23 Nov 2026 |
+| **Design** | [design.md](design.md) · [tasks.md](tasks.md) |
 | **Sprint** | 1 |
 | **Depends on** | 001 (shipped), ADR-0002 (accepted) |
 | **Unblocks** | 003 (Jenkins moves to EC2), the required `Jenkins` check on every later PR |
@@ -54,7 +55,7 @@ Findings from 001 that this spec must handle:
   - anonymous users can't read anything;
   - one admin user is created from a secret;
   - CSRF protection is on;
-  - the agent connects over WebSocket.
+  - the controller connects to the agent over SSH, inside the compose network, with a key from the secrets folder. Nothing is published to the host (decision 8).
 
   *Verified by:* a JCasC review, and an anonymous `curl` of `/api/json` returning 401/403.
 - **AC-5:** Secrets are kept out of the repo. The GitHub App private key, the webhook secret, the smee channel URL and the admin password are read from a git-ignored `ci/jenkins/secrets/` folder or from environment variables. A committed `ci/jenkins/.env.example` lists them with placeholders, and `casc.yaml` refers to them only by variable. *Verified by:* the gitleaks pre-commit hook passing on `--all-files`, and a review of `casc.yaml`.
@@ -67,7 +68,8 @@ Findings from 001 that this spec must handle:
     - Contents: read
     - Metadata: read
     - Pull requests: read
-    - Commit statuses: write
+
+    No commit-status permission is needed: builds are reported through the Checks API only (design §5).
   - subscribe it to the push and pull request events;
   - set its webhook to the smee channel URL, with a secret;
   - install it on this repository only;
@@ -90,7 +92,7 @@ Findings from 001 that this spec must handle:
 - **AC-11:** The root `Jenkinsfile` is declarative. Each stage calls one `ci/scripts/*.sh` script, so no gate logic lives in Groovy, and each stage runs in a pinned Docker image (`agent { docker { image … } }`). *Verified by:* review. Every command a stage runs can also be run locally from the README.
 - **AC-12:** The backend gate (`backend-check.sh`) and the frontend gate (`frontend-check.sh`) run as **parallel** stages. The backend stage sets `TESTCONTAINERS_HOST_OVERRIDE`. Both report the same test counts as a local run, including the integration tests (no skips). *Verified by:* comparing the build log with a local run at the same commit.
 - **AC-13:** After the gates pass, an **Images** stage builds the `runtime` targets of the `api` and `web` images. A build failure fails the pipeline. *Verified by:* the build log.
-- **AC-14:** An **E2E** stage runs `e2e.sh` against the compose stack and always tears it down, even if the build fails or is aborted. Two builds running at the same time don't collide. Either each build uses its own compose project name and its own ports, or e2e stages are serialised with a lock. A fresh agent installs Playwright's browsers itself. *Verified by:* two PR builds triggered together, both green; `docker ps -a` and `docker volume ls` show nothing left behind.
+- **AC-14:** An **E2E** stage runs `e2e.sh` against the compose stack and always tears it down, even if the build fails or is aborted. Two builds running at the same time don't collide. Each branch runs one build at a time, and a newer push aborts the older build. E2E stages from different builds queue behind one lock, `e2e-stack`, so only one compose stack runs at a time. A fresh agent installs Playwright's browsers itself. *Verified by:* two PR builds triggered together, both green; `docker ps -a` and `docker volume ls` show nothing left behind.
 - **AC-15:** Every test stage publishes the reports its test runner produced, including when the stage fails. Any test run that **completes**, with or without failures, always produces and publishes them:
   - **JUnit XML:** pytest and Vitest in the gate stages, Playwright in E2E, published with the JUnit plugin;
   - **coverage:** pytest (`coverage.xml`) and Vitest (Cobertura or LCOV), published with the Coverage plugin.
@@ -116,12 +118,13 @@ Findings from 001 that this spec must handle:
 
 ### Merge gate
 
-- **AC-17:** A repository **ruleset** on `dev` and `main` requires the `Jenkins` check. Its only bypass actor is the **Repository admin** role, in *pull requests only* mode. *Verified by:* `gh api repos/…/rulesets` showing the rule, and a PR with a red check that can't be merged without the bypass. **This depends on a founder decision:** rulesets need the repository to be public, or GitHub Pro (the API returns 403 on a private repository on the free plan). Until then, this AC stays open. GitHub doesn't block merges without a green `Jenkins` check, but the rules themselves still apply: the green-check and CI bypass rules in CLAUDE.md §9 and ADR-0002 must be followed by hand.
+- **AC-17:** A repository **ruleset** on `dev` and `main` requires the `Jenkins` check. Its only bypass actor is the **Repository admin** role, in *pull requests only* mode. *Verified by:* `gh api repos/…/rulesets` showing the rule, and a PR with a red check that can't be merged without the bypass. Rulesets need a public repository on the free plan (the API returns 403 on a private one), so the repository is **made public within this spec** (decision 1). Before that, a **pre-publication audit** must pass: gitleaks over the full git history, and no source document (PDF/DOCX) or brief file ever committed. Its report goes on the task issue. Until the ruleset is applied, this AC stays open. GitHub doesn't block merges without a green `Jenkins` check, but the rules themselves still apply: the green-check and CI bypass rules in CLAUDE.md §9 and ADR-0002 must be followed by hand.
 - **AC-18:** The **CI bypass** procedure from ADR-0002 is written down for daily use in `docs/runbooks/ci.md`:
   - when a bypass is allowed;
   - that all three gates must pass locally at the PR head SHA;
   - the **CI bypass** section the PR must contain;
-  - the target-branch freeze, exactly as ADR-0002 states it. Open question 5 covers how to recover from a red post-bypass build; the runbook adds that recovery path only once an ADR defines it.
+  - the target-branch freeze, exactly as ADR-0002 states it;
+  - the recovery path for a red post-bypass build, as defined by ADR-0007 (decision 5).
 
   A `.github/pull_request_template.md` has sections for the spec and ACs, and an optional CI bypass section. *Verified by:* review.
 
@@ -150,16 +153,13 @@ Findings from 001 that this spec must handle:
 - Coverage thresholds as a gate (they may come later, per spec).
 - A registry cache or prebuilt dependency image for cold builds (spec 003, with ECR). This spec relies on the host's Docker layer cache.
 
-## Open questions (for review)
+## Decisions (resolved 23 Nov 2026)
 
-1. **When the repo goes public (AC-17).** Your decision. Making it public now unlocks the ruleset for free and lets AC-17 close in this sprint. Leaving it private keeps the check advisory until submission. Either way, the rest of the spec doesn't change.
-2. **E2E on every PR, or only on `dev` and `main`?** The proposal is every PR: about 2–3 minutes warm, and it catches integration breaks before merge.
-3. **One `Jenkins` check, or one per stage?** The proposal is a single required `Jenkins` check that names the failing stage in its summary (AC-8, AC-16). It's simpler to require in the ruleset.
-4. **Should `main` also run the full pipeline before CD exists?** The proposal is yes: the same CI as `dev`, so a release PR is checked too.
-5. **How to recover from a red post-bypass build (needs an ADR).** ADR-0002 freezes the target branch until the bypassed merge commit builds green, and it doesn't allow any other merge into the frozen branch. But the fix for a red build has to merge into that same branch. As accepted, the rule therefore leaves the branch frozen with no way to unfreeze it.
-
-   ADR-0001 makes accepted ADRs immutable, so a new ADR replacing that clause of ADR-0002 must define the recovery path. A spec can't add the exception. The proposed new rule:
-
-   > The fix PR may merge with a green `Jenkins` check, never by bypass. The freeze then lifts when Jenkins builds the resulting head green.
-
-   This doesn't block spec 002's design. It only matters once a bypass has happened *and* the bypassed commit's build is red. Even without the ruleset, the bypass and freeze rules apply by hand, so the new ADR should be accepted before the first bypass is ever used.
+1. **The repo goes public within this spec,** before the ruleset task, so AC-17 closes this sprint at no cost. The founder changes the visibility after the pre-publication audit (AC-17) passes.
+2. **E2E runs on every PR,** not only on `dev` and `main`.
+3. **One required `Jenkins` check.** Its summary names the failing stage (AC-8, AC-16).
+4. **`main` runs the full pipeline,** the same CI as `dev`, before any CD stages exist.
+5. **ADR-0007 is written in this sprint** (SEN-29), before the runbook task. It supersedes ADR-0002's freeze clause with this rule: the fix PR may merge with a green `Jenkins` check, never by bypass, and the freeze lifts when Jenkins builds the resulting head green.
+6. **Concurrency (AC-14):** the agent has 2 executors, so the two gates run in parallel within a build. Each branch allows one build at a time (`disableConcurrentBuilds(abortPrevious: true)`), and E2E stages share the `e2e-stack` lock.
+7. **No commit-status permission (AC-6).** The design reports builds through the Checks API only and turns off the branch source's commit statuses, so the GitHub App needs one permission fewer than first drafted.
+8. **SSH agent, not WebSocket (AC-4).** An inbound agent's secret derives from the controller's identity key, which changes on every clean rebuild. An SSH agent uses a key pair from `ci/jenkins/secrets/`, so a rebuild reconnects without a handshake, as AC-3 requires (design §3).

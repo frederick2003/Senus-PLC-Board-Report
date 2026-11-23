@@ -1,0 +1,284 @@
+# 002: Jenkins CI pipeline: Design
+
+| | |
+| --- | --- |
+| **Status** | In review, 23 Nov 2026 |
+| **Requirements** | [requirements.md](requirements.md) |
+| **Decisions** | ADR-0002 (CI/CD on Jenkins); ADR-0007 (post-bypass recovery, SEN-29) |
+
+## 1. Overview
+
+```mermaid
+flowchart LR
+  gh[GitHub<br/>App + webhooks] -- "push / PR events<br/>X-Hub-Signature-256" --> smee[(smee.io channel)]
+  smee --> smeec[smee: smee-client]
+  smeec -- "POST /github-webhook/" --> ctl[controller<br/>Jenkins LTS, 0 executors<br/>127.0.0.1:8080]
+  ctl -- "SSH, compose network" --> agent[agent<br/>ssh-agent + Docker CLI<br/>2 executors]
+  ctl -- "check runs (Checks API)<br/>branch indexing" --> gh
+  agent -- "/var/run/docker.sock" --> engine[(Host Docker engine)]
+  engine --> stages[Stage containers<br/>backend / frontend / docker / e2e]
+  engine --> e2e[(E2E compose stack<br/>db + api + web)]
+  engine --> tc[(testcontainers<br/>Postgres)]
+```
+
+Jenkins runs as its own compose stack, `ci/jenkins/docker-compose.yml` (project name `senus-ci`), next to the app stack. All three of its containers, and every container a build starts, run on the **host's** Docker engine (ADR-0002 §3). Nothing in this design is specific to Windows, so spec 003 can move the same files to a Linux EC2 host (NFR-3).
+
+## 2. Repository additions
+
+```
+Jenkinsfile                          declarative pipeline (§6)
+.github/pull_request_template.md     spec, ACs, optional CI bypass section (AC-18)
+ci/
+  jenkins/
+    docker-compose.yml               controller, agent, smee (§3)
+    .env.example                     JENKINS_PORT, SMEE_URL, GITHUB_APP_ID, … (placeholders)
+    init-secrets.sh                  creates secrets/ with an admin password and an agent SSH key pair
+    secrets/                         git-ignored: admin-password, agent-ssh-key, github-app-key.pem, webhook-secret
+    controller/
+      Dockerfile                     FROM jenkins/jenkins:<LTS>-jdk21, plugins installed at build time
+      plugins.txt                    exact plugin versions (§4)
+      casc.yaml                      JCasC: security, credentials, agent node, GitHub, job, locks (§4)
+      jobs/senus.groovy              job-dsl seed for the multibranch job (§5)
+    agent/
+      Dockerfile                     FROM jenkins/ssh-agent:<tag>, plus the Docker CLI and compose plugin
+      entrypoint.sh                  adds jenkins to the Docker socket's group, then starts sshd
+  images/
+    backend/Dockerfile               python:3.12.16-slim-trixie + uv 0.13.7
+    frontend/Dockerfile              node:24.22.3-trixie-slim + corepack pnpm
+    e2e/Dockerfile                   node:24.22.3-trixie-slim + Docker CLI/compose + Playwright system deps
+    docker/Dockerfile                docker:<28.x>-cli (image builds only)
+  github/
+    ruleset.json                     required `Jenkins` check on dev and main (§8)
+  scripts/
+    build-images.sh                  new: docker build --target runtime for api and web
+    check-plugin-pins.sh             new: fails if any plugins.txt line lacks an exact version
+    apply-ruleset.sh                 new: idempotent create-or-update of ci/github/ruleset.json
+    backend-check.sh                 changed: JUnit + coverage output (§7)
+    frontend-check.sh                unchanged; Vitest config writes the reports (§7)
+    e2e.sh                           changed: CI network attach mode (§6.3)
+docs/runbooks/
+  jenkins-github-app.md              founder steps: create and install the GitHub App (AC-6)
+  ci.md                              daily use: start/stop, failed checks, recovery, CI bypass (AC-18, AC-19)
+```
+
+`.gitignore` gains `ci/jenkins/secrets/*` (keeping a `README.md` in it), `ci/jenkins/.env`, `backend/test-results/` and `frontend/coverage/` (already ignored).
+
+## 3. Containers (AC-1, AC-2, AC-4)
+
+| Service | Image | Notes |
+| --- | --- | --- |
+| `controller` | `ci/jenkins/controller/Dockerfile` | `JAVA_OPTS=-Djenkins.install.runSetupWizard=false`. `CASC_JENKINS_CONFIG=/var/jenkins_home/casc.yaml` (copied into the image). Docker secrets are mounted at `/run/secrets`, which JCasC reads by default. Port `127.0.0.1:${JENKINS_PORT:-8080}:8080`. The `jenkins_home` volume holds build history only, never configuration. Healthcheck: `curl -fsS http://localhost:8080/login`. |
+| `agent` | `ci/jenkins/agent/Dockerfile` | `jenkins/ssh-agent` with the Docker CLI and compose plugin from Docker's apt repo, pinned. `JENKINS_AGENT_SSH_PUBKEY` from `secrets/agent-ssh-key.pub`. Mounts `/var/run/docker.sock` and the **named volume** `agent_work` at `/home/jenkins/agent`. No published ports. |
+| `smee` | `ghcr.io/probot/smee-client` (or an equivalent, pinned by digest) | `--url ${SMEE_URL} --target http://controller:8080/github-webhook/`. It relays requests unchanged, headers included, so GitHub's signature reaches Jenkins intact. |
+
+**Why an SSH agent.** An inbound (JNLP or WebSocket) agent needs a secret that Jenkins derives from the controller's identity key. That key changes on every clean rebuild, so the agent would have to fetch the secret through the API at startup. With an SSH agent, the controller connects using a key pair from `secrets/` that JCasC registers as a credential. A rebuild then needs no handshake, which is what AC-3 requires. The connection stays inside the compose network, so nothing is exposed. AC-4 originally said the agent connects over WebSocket. It now says SSH, and the change is recorded as decision 8 in `requirements.md`.
+
+**Docker socket permissions.** `entrypoint.sh` reads the socket's group ID (`stat -c %g /var/run/docker.sock`), creates or reuses a group with that ID, adds `jenkins` to it, and then hands over to the image's sshd entrypoint. The agent user stays `jenkins` (uid 1000), not root. Builds already have full control of the host's Docker engine (the accepted risk in ADR-0002), so running as non-root mainly prevents root-owned files in workspaces that later builds couldn't clean.
+
+**Workspaces with a mounted socket.** A stage container started from the agent asks the *host's* engine to mount the workspace. The host doesn't know the agent's paths. The docker-workflow plugin solves this when Jenkins runs in a container: it detects the agent container and starts stage containers with `--volumes-from <agent>`, so the `agent_work` named volume appears at the same path. This is why the work directory must be a named volume and not a bind mount. T2 verifies it with a smoke build.
+
+## 4. Configuration as code (AC-1 to AC-5, AC-7 to AC-10)
+
+`casc.yaml` sections:
+
+- **`jenkins`:**
+  - `numExecutors: 0`;
+  - `securityRealm.local` with `allowsSignup: false` and one user, `admin`, with password `${admin-password}`;
+  - `authorizationStrategy.loggedInUsersCanDoAnything` with `allowAnonymousRead: false`;
+  - `crumbIssuer.standard`;
+  - `nodes`: a `permanent` agent named `docker-agent`, `remoteFS: /home/jenkins/agent`, label `docker`, `numExecutors: 2`, launched by `ssh` (host `agent`, credential `agent-ssh`, host key verification `nonVerifyingKeyVerificationStrategy`, because the agent is inside the compose network and recreated on every rebuild).
+- **`credentials`:**
+  - `basicSSHUserPrivateKey`, id `agent-ssh`, from `${agent-ssh-key}`;
+  - `gitHubApp`, id `github-app`, with `appID: ${GITHUB_APP_ID}` and `privateKey: ${github-app-key.pem}` (PKCS#8; the runbook covers the conversion).
+- **`unclassified`:**
+  - `gitHubPluginConfig.hookSecretConfigs` → the credential `github-webhook-secret` (a `string` credential from `${webhook-secret}`). The GitHub plugin then checks `X-Hub-Signature-256` on every delivery and drops any that don't match (AC-7).
+  - `lockableResourcesManager.declaredResources`: `e2e-stack` (AC-14).
+  - The location URL comes from `JENKINS_URL`, which is the local URL for now.
+- **`jobs`:** loads `jobs/senus.groovy` (job-dsl, §5).
+
+Secret values come from Docker secrets (`/run/secrets/<name>`). Non-secret IDs come from `.env`. `casc.yaml` contains only `${…}` references (AC-5).
+
+**Plugins (`plugins.txt`).** The set: configuration-as-code, job-dsl, workflow-aggregator, pipeline-model-definition, github, github-branch-source, github-checks, checks-api, docker-workflow, ssh-slaves, lockable-resources, junit, coverage, timestamper, ws-cleanup, credentials-binding.
+
+They are resolved once with `jenkins-plugin-cli --plugins <names> --list` against the pinned LTS. Then **every** resolved plugin, dependencies included, is written into `plugins.txt` as `name:version`. `check-plugin-pins.sh` fails on any line without `:<version>`, or with `latest`. Updating plugins is a deliberate PR (NFR-2).
+
+## 5. The multibranch job (AC-2, AC-8 to AC-10)
+
+`jobs/senus.groovy` defines a `multibranchPipelineJob('senus')` with these settings:
+
+- **Source:** `github` with `repoOwner: frederick2003`, `repository: Senus-PLC-Board-Report`, `credentialsId: github-app`.
+- **Traits:**
+  - `gitHubBranchDiscovery(strategyId: 1)`: branches, excluding those that are also PRs;
+  - `gitHubPullRequestDiscovery(strategyId: 2)`: the PR head revision, so the check run lands on the commit the developer pushed;
+  - **no fork discovery trait,** so fork PRs are never discovered (AC-10);
+  - `gitHubStatusChecks { name('Jenkins'); skip(false); unstableBuildNeutral(false) }`, from github-checks, which publishes the single `Jenkins` check run (AC-8, decision 3);
+  - `gitHubNotificationsSkip()`, which turns off commit statuses so there is no duplicate status and no statuses permission (decision 7).
+- **Triggers:** `periodicFolderTrigger { interval('1h') }`, the backstop for missed webhooks (AC-9).
+- **Orphaned items:** discard branches after 7 days, and keep 20 builds.
+- **Build strategy:** the default, so a build is triggered when a branch or PR is first discovered or changes.
+
+GitHub's `/github-webhook/` endpoint triggers an event-driven scan of just the affected branch or PR, so builds start within seconds of a push (AC-7).
+
+## 6. Pipeline (AC-11 to AC-16)
+
+### 6.1 Jenkinsfile
+
+```groovy
+pipeline {
+  agent none
+  options {
+    timestamps()
+    timeout(time: 45, unit: 'MINUTES')
+    disableConcurrentBuilds(abortPrevious: true)
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+    skipDefaultCheckout()
+  }
+  stages {
+    stage('Gates') {
+      parallel {
+        stage('Backend') {
+          agent { dockerfile { dir 'ci/images/backend'; label 'docker'; args DOCKER_ARGS } }
+          options { timeout(time: 15, unit: 'MINUTES') }
+          environment { TESTCONTAINERS_HOST_OVERRIDE = 'host.docker.internal' }
+          steps { checkout scm; sh 'bash ci/scripts/backend-check.sh' }
+          post { always {
+            junit allowEmptyResults: true, testResults: 'backend/test-results/junit.xml'
+            recordCoverage tools: [[parser: 'COBERTURA', pattern: 'backend/test-results/coverage.xml']], id: 'backend', name: 'Backend coverage', skipNoSourceCode: true, failOnError: false
+          } }
+        }
+        stage('Frontend') { /* same shape: ci/images/frontend, frontend-check.sh, 10 min,
+                               frontend/test-results/junit.xml, frontend/coverage/cobertura-coverage.xml */ }
+      }
+    }
+    stage('Images') {
+      agent { dockerfile { dir 'ci/images/docker'; label 'docker'; args DOCKER_ARGS } }
+      options { timeout(time: 15, unit: 'MINUTES') }
+      steps { checkout scm; sh 'bash ci/scripts/build-images.sh' }
+    }
+    stage('E2E') {
+      agent { dockerfile { dir 'ci/images/e2e'; label 'docker'; args DOCKER_ARGS } }
+      options { timeout(time: 15, unit: 'MINUTES'); lock('e2e-stack') }
+      environment { CI = 'true'; E2E_ATTACH_CONTAINER = "${env.HOSTNAME}" }
+      steps { checkout scm; sh 'bash ci/scripts/e2e.sh' }
+      post {
+        always  { junit allowEmptyResults: true, testResults: 'frontend/test-results/junit/e2e.xml' }
+        failure { archiveArtifacts allowEmptyArchive: true, artifacts: 'frontend/playwright-report/**, frontend/test-results/artifacts/**' }
+      }
+    }
+    // stage('Deploy') — CD stages on main arrive with the deploy work (out of scope).
+  }
+  post { cleanup { node('docker') { cleanWs() } } }
+}
+```
+
+`DOCKER_ARGS` is a top-level constant:
+`-v /var/run/docker.sock:/var/run/docker.sock --group-add <socket gid> --add-host=host.docker.internal:host-gateway`
+
+- **Socket group ID:** the agent's entrypoint writes it to `/home/jenkins/agent/docker-gid`, and the pipeline reads it once.
+- **`--add-host`:** makes `host.docker.internal` resolve on a Linux host as well as on Docker Desktop. testcontainers' Postgres publishes on all interfaces, so the backend stage reaches it through the host gateway in both places (NFR-3).
+
+The `Jenkinsfile` contains no gate logic. Every `steps` block is `checkout scm` and one script (AC-11). Each workspace is cleaned after its stage and at the end of the build (AC-16). `main` runs the same pipeline (decision 4).
+
+### 6.2 Stage images (AC-11, NFR-2)
+
+These are built through `agent { dockerfile }`, so the host's layer cache makes them close to free after the first build. Each `FROM` is pinned to the same tags as spec 001:
+
+- **`backend`:** `python:3.12.16-slim-trixie`, plus `uv` copied from `ghcr.io/astral-sh/uv:0.13.7`.
+- **`frontend`:** `node:24.22.3-trixie-slim`, with `corepack enable`. pnpm comes from `packageManager`.
+- **`e2e`:** `node:24.22.3-trixie-slim`, plus the Docker CLI and compose plugin (pinned), plus the system libraries from `pnpm exec playwright install-deps chromium`, baked in. The browser binary itself is still installed by `e2e.sh` on each run, into a cache directory on the `agent_work` volume, so a fresh agent works with no extra step (AC-14).
+- **`docker`:** `docker:<28.x>-cli`.
+
+### 6.3 E2E networking (AC-14)
+
+**The problem.** The app's compose file publishes ports on the host's `127.0.0.1`. Inside the E2E stage container, `127.0.0.1` is the container itself, so Playwright can't reach the published port. On a Linux host, `host.docker.internal` (the gateway) can't reach ports bound only to the host's loopback either.
+
+**The design.** `e2e.sh` gains an optional CI mode, used when `E2E_ATTACH_CONTAINER` is set. After `docker compose up -d --build --wait`, it runs:
+
+1. `docker network connect senus_default "$E2E_ATTACH_CONTAINER"`. The stage container joins the app stack's network.
+2. `export PLAYWRIGHT_BASE_URL=http://web:3000`. Playwright reaches `web` by its service name, with no host ports involved.
+3. The existing `cleanup` trap first runs `docker network disconnect` (ignoring errors), then `down -v`.
+
+Local runs, where the variable is unset, behave exactly as today. The fixed host ports are still published, but the lock (decision 6) means only one stack exists at a time.
+
+**Spike first (T7).** T7 starts by proving steps 1 and 2 from a stage container on Docker Desktop. If network-attach fails, the fallback is a CI-only override file, `docker-compose.ci.yml`, that publishes on `0.0.0.0` with `PLAYWRIGHT_BASE_URL=http://host.docker.internal:${WEB_PORT}`. If T7 has to use the fallback, this section is updated.
+
+### 6.4 Concurrency (AC-14, decision 6)
+
+The agent has 2 executors, so one build's two gate stages run at the same time. `disableConcurrentBuilds(abortPrevious: true)` keeps each branch to one build at a time: a newer push aborts the older build. Across branches, only one build can hold `lock('e2e-stack')`, so E2E compose stacks never overlap. An aborted build still runs `e2e.sh`'s trap, which tears its stack down. The lock is held only for the E2E stage, so other builds' gates and image builds carry on meanwhile.
+
+## 7. Reports (AC-15)
+
+Reports are written locally as well as in CI, so the gate scripts stay the single source of truth:
+
+- **Backend.** `pytest-cov` is added to the dev group. `backend-check.sh`'s test step becomes `uv run pytest --junitxml=test-results/junit.xml --cov=app --cov-report=xml:test-results/coverage.xml --cov-report=term`. `test-results/` is git-ignored.
+- **Frontend.** `@vitest/coverage-v8` is added. `vitest.config.mts` sets `reporters: ['default', 'junit']` with `outputFile.junit: 'test-results/junit.xml'`, and `coverage: { provider: 'v8', reporter: ['text', 'cobertura'], reportsDirectory: 'coverage' }`. `pnpm test` runs with `--coverage`.
+- **E2E.** Already writes `frontend/test-results/junit/e2e.xml`, plus the HTML report and traces.
+
+Publishing (§6.1) uses `allowEmptyResults: true` and `failOnError: false`, so a stage that fails before its runner writes anything, or is skipped, doesn't make publishing fail (AC-15). Coverage is published through the Coverage plugin with **no quality gates** (reported, not enforced).
+
+## 8. Merge gate (AC-17, AC-18)
+
+- **Pre-publication audit (T8):**
+  - `gitleaks git --log-opts=--all` over the full history;
+  - `git log --all --diff-filter=A --name-only | grep -iE '\.(pdf|docx?)$'` must return nothing;
+  - `Project-Context.md`, `Project-Requirements.md` and `.claude/` must never appear in history;
+  - the founder reviews the report and changes the visibility.
+- **`ci/github/ruleset.json`:**
+  - `target: branch`, `enforcement: active`;
+  - `conditions.ref_name.include: ["refs/heads/dev", "refs/heads/main"]`;
+  - `rules: [{ "type": "required_status_checks", "parameters": { "required_status_checks": [{ "context": "Jenkins" }], "strict_required_status_checks_policy": false } }]`;
+  - `bypass_actors: [{ "actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "pull_request" }]`, where 5 is the built-in admin role.
+
+  The `Jenkins` context must match the check name from §5 exactly. Pinning the GitHub App as the check's source (`integration_id`) is deferred, because the App ID differs per installation; it's noted as a follow-up.
+- **`apply-ruleset.sh`:** finds an existing ruleset by name with `gh api`, then creates or updates it. Running it twice changes nothing. It is run only after the founder confirms, because it changes the live repo.
+- **`docs/runbooks/ci.md`:**
+  - how to start, stop and update Jenkins;
+  - how to read a failed check;
+  - the recovery steps (rescan, redelivery, Build Now; AC-9);
+  - the **CI bypass** procedure (ADR-0002) with the **ADR-0007** recovery path;
+  - pruning Docker disk usage (`docker builder prune`, `docker image prune`).
+- **`.github/pull_request_template.md`:** Linear issue, spec and ACs, evidence, plus an optional "CI bypass" section with the required fields.
+
+## 9. Error cases
+
+| Case | Behaviour |
+| --- | --- |
+| Jenkins down while pushing | No build. The PR's `Jenkins` check stays "Expected", so the ruleset blocks the merge. The hourly scan builds the commit once Jenkins is up (AC-9). |
+| smee relay down or channel lost | The same as above. To recover, start `smee` again, redeliver from the App's *Recent deliveries*, or rescan. |
+| Forged or altered webhook | The signature doesn't match, the GitHub plugin drops it, and nothing builds (AC-7). |
+| Build ran but no check posted | Build Now on the branch job re-publishes it (AC-9, ADR-0002). |
+| Docker Desktop not running | The agent goes offline and builds queue. `ci.md` says to start Docker Desktop. The queued builds then run. |
+| Disk fills with images | `docker system df` and the prune steps are in `ci.md`. The stage images are small and shared. |
+| Agent recreated | The SSH key comes from `secrets/`, so the controller reconnects automatically. Workspaces are disposable. |
+
+## 10. Test plan
+
+| AC | Verification (recorded in `tasks.md`, then in `requirements.md` §Verification) |
+| --- | --- |
+| AC-1 | File review; `check-plugin-pins.sh` passes, and fails on an unpinned line in a scratch copy |
+| AC-2 | Clean `up -d --build --wait`: three healthy services, the job exists and has scanned |
+| AC-3 | JCasC export diff before and after `down -v` / `up` |
+| AC-4 | JCasC review; anonymous `curl /api/json` → 401/403; a build log shows `Running on docker-agent` |
+| AC-5 | `pre-commit run gitleaks --all-files`; `casc.yaml` review |
+| AC-6 | The founder follows the runbook once |
+| AC-7 | Push to build start ≤ 60 s (timestamps); forged `curl` delivery → rejected, no build |
+| AC-8 | A real PR shows the `Jenkins` check: pending, then success or failure |
+| AC-9 | The four recovery cases on the pinned plugins (T11) |
+| AC-10 | Job config review (no fork trait) |
+| AC-11 | `Jenkinsfile` review |
+| AC-12 | Test counts in the build log match a local run at the same SHA |
+| AC-13 | Build log: both `runtime` images built |
+| AC-14 | Two PR builds triggered together, both green; the second's E2E waits on `e2e-stack`; nothing left in `docker ps -a` / `docker volume ls` |
+| AC-15 | A green build shows three JUnit results and two coverage reports; a failing-test PR; a forced pre-pytest timeout |
+| AC-16 | The five separate checks listed in the AC |
+| AC-17 | Audit report; `gh api …/rulesets`; a red-check PR can't merge without the bypass |
+| AC-18, AC-19 | Review; follow the README CI section on a clean checkout |
+| AC-20 | A real PR into `dev`, with warm and cold durations recorded |
+
+## 11. Risks and decisions
+
+- **DooD workspace mounting** depends on docker-workflow's container detection (§3). T2's smoke build proves it before any pipeline work. If it fails, the fallback is to give the agent the same absolute workspace path on the host engine, as a named volume mounted at an identical path.
+- **E2E networking** is spiked first in T7 (§6.3).
+- **GitHub App private key format.** Jenkins needs PKCS#8. GitHub issues PKCS#1, so the runbook includes the `openssl pkcs8 -topk8 -nocrypt` step.
+- **Cold-build time.** The first image and stage builds are slow, about 6 minutes for `pnpm install`, as in spec 001. AC-20 records the cold time but doesn't enforce it. A registry cache comes with spec 003.
+- **Sprint capacity.** There are 12 tasks, about Sprint 0's whole throughput. This is reviewed mid-sprint (Thu 26 Nov). T9–T11 are the first to move to Sprint 2.
