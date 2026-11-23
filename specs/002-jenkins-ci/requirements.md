@@ -110,7 +110,7 @@ Findings from 001 that this spec must handle:
 - **AC-16:** A failure is easy to diagnose. Each part is checked on its own:
   - **Failing stage in the check summary.** *Verified by:* a throwaway PR with a lint error shows a red `Jenkins` check whose summary names the failing stage; fixing the error turns it green.
   - **Stage timeouts.** Every stage has a timeout. *Verified by:*
-    - reviewing the `Jenkinsfile`: each stage has a `timeout` option, and the pipeline also has one overall;
+    - reviewing the `Jenkinsfile`: each stage has a `timeout`, and the pipeline also has one overall. For E2E, the timeout sits inside `steps`, so time spent waiting for the `e2e-stack` lock doesn't count against it (design §6.1);
     - temporarily lowering one stage's timeout below its run time on a throwaway branch: the build fails with a timeout message that names that stage.
   - **Timestamps.** Every console log line starts with a timestamp. *Verified by:* reading any build's console log.
   - **Workspace cleanup.** The workspace is cleaned after each build, pass or fail. *Verified by:* listing the agent's workspace directory for that job after a build; it is empty.

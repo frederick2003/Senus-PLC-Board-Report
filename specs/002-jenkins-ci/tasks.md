@@ -7,7 +7,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
 - **T5** can run alongside T1–T4, in a separate worktree.
 - **T0** (ADR-0007, SEN-29) can run alongside T1–T7, and must merge before T10.
 - **T8** can run any time. The founder makes the repo public after T8, and before T9.
-- **T9** needs T4, because the `Jenkins` check must exist before it can be required.
+- **T9** needs T4, T5, T6 and T7. The `Jenkins` check must run every gate and the E2E stage before it can be required. Otherwise a check that only runs the placeholder `Jenkinsfile` would let PRs merge unchecked.
 
 **Founder steps:**
 - T3: create and install the GitHub App.
@@ -94,7 +94,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
 - [ ] **T6: Stage images and the Jenkinsfile (gates and images).**
   - `ci/images/{backend,frontend,docker}/Dockerfile`, pinned.
   - `ci/scripts/build-images.sh`.
-  - `Jenkinsfile` per design §6.1, without E2E: options, parallel gates with `TESTCONTAINERS_HOST_OVERRIDE` and `--add-host`, Images stage, report publishing, stage and pipeline timeouts, `cleanWs`.
+  - `Jenkinsfile` per design §6.1, without E2E: options, parallel gates with `TESTCONTAINERS_HOST_OVERRIDE` and `--add-host`, Images stage, report publishing, stage and pipeline timeouts, and `post { cleanup { cleanWs() } }` on every stage.
 
   _ACs: AC-11, AC-12, AC-13, AC-15, AC-16 (part)._ _Check:_
   - a green PR build with gate test counts equal to local;
@@ -102,16 +102,16 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - a failing-test PR is red with its report published;
   - a forced pre-pytest timeout fails cleanly with no publish error;
   - timestamps in the log;
-  - the workspace is empty after the build.
+  - every stage's workspace on the `agent_work` volume is empty after the build.
 - [ ] **T7: E2E stage.**
   - **Spike** design §6.3 first: network-attach from a stage container on Docker Desktop.
   - `ci/images/e2e/Dockerfile`.
-  - The `e2e.sh` CI mode (`E2E_ATTACH_CONTAINER`).
-  - An E2E stage with `lock('e2e-stack')`, JUnit, and artefacts on failure.
+  - The `e2e.sh` CI mode (`E2E_NETWORK_ATTACH=true`, container ID from `$HOSTNAME` inside the stage container).
+  - An E2E stage with `lock('e2e-stack')` in `options`, a 15-minute timeout inside `steps`, JUnit, artefacts on failure, and per-stage `cleanWs()`.
 
   _ACs: AC-14, AC-16 (part)._ _Check:_
-  - the spike result is recorded (or the fallback chosen and design §6.3 updated);
-  - two PR builds triggered together are both green, and the second's E2E waited on the lock;
+  - the spike result is recorded (or the fallback chosen and design §6.3 updated), including that the ID `e2e.sh` attaches matches the running stage container (`docker ps`);
+  - two PR builds triggered together are both green, the second's E2E waited on the lock, and its wait didn't count towards its 15-minute E2E timeout;
   - stopping the database mid-run produces artefacts with `playwright-report/` and a trace;
   - nothing is left in `docker ps -a` / `docker volume ls`;
   - a local `bash ci/scripts/e2e.sh` still passes.

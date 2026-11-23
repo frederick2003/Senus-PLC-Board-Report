@@ -128,7 +128,7 @@ pipeline {
   agent none
   options {
     timestamps()
-    timeout(time: 45, unit: 'MINUTES')
+    timeout(time: 60, unit: 'MINUTES')   // whole build, including any wait for the e2e-stack lock
     disableConcurrentBuilds(abortPrevious: true)
     buildDiscarder(logRotator(numToKeepStr: '20'))
     skipDefaultCheckout()
@@ -141,12 +141,16 @@ pipeline {
           options { timeout(time: 15, unit: 'MINUTES') }
           environment { TESTCONTAINERS_HOST_OVERRIDE = 'host.docker.internal' }
           steps { checkout scm; sh 'bash ci/scripts/backend-check.sh' }
-          post { always {
-            junit allowEmptyResults: true, testResults: 'backend/test-results/junit.xml'
-            recordCoverage tools: [[parser: 'COBERTURA', pattern: 'backend/test-results/coverage.xml']], id: 'backend', name: 'Backend coverage', skipNoSourceCode: true, failOnError: false
-          } }
+          post {
+            always {
+              junit allowEmptyResults: true, testResults: 'backend/test-results/junit.xml'
+              recordCoverage tools: [[parser: 'COBERTURA', pattern: 'backend/test-results/coverage.xml']], id: 'backend', name: 'Backend coverage', skipNoSourceCode: true, failOnError: false
+            }
+            cleanup { cleanWs() }
+          }
         }
-        stage('Frontend') { /* same shape: ci/images/frontend, frontend-check.sh, 10 min,
+        stage('Frontend') { /* same shape, including post { always {…} cleanup { cleanWs() } }:
+                               ci/images/frontend, frontend-check.sh, 10 min,
                                frontend/test-results/junit.xml, frontend/coverage/cobertura-coverage.xml */ }
       }
     }
@@ -154,20 +158,26 @@ pipeline {
       agent { dockerfile { dir 'ci/images/docker'; label 'docker'; args DOCKER_ARGS } }
       options { timeout(time: 15, unit: 'MINUTES') }
       steps { checkout scm; sh 'bash ci/scripts/build-images.sh' }
+      post { cleanup { cleanWs() } }
     }
     stage('E2E') {
       agent { dockerfile { dir 'ci/images/e2e'; label 'docker'; args DOCKER_ARGS } }
-      options { timeout(time: 15, unit: 'MINUTES'); lock('e2e-stack') }
-      environment { CI = 'true'; E2E_ATTACH_CONTAINER = "${env.HOSTNAME}" }
-      steps { checkout scm; sh 'bash ci/scripts/e2e.sh' }
+      options { lock('e2e-stack') }        // waiting for the lock is bounded only by the 60-min build timeout
+      environment { CI = 'true'; E2E_NETWORK_ATTACH = 'true' }
+      steps {
+        timeout(time: 15, unit: 'MINUTES') {  // starts once the lock is held and the container is up
+          checkout scm
+          sh 'bash ci/scripts/e2e.sh'
+        }
+      }
       post {
         always  { junit allowEmptyResults: true, testResults: 'frontend/test-results/junit/e2e.xml' }
         failure { archiveArtifacts allowEmptyArchive: true, artifacts: 'frontend/playwright-report/**, frontend/test-results/artifacts/**' }
+        cleanup { cleanWs() }   // after archiveArtifacts, so artefacts are kept first
       }
     }
     // stage('Deploy') — CD stages on main arrive with the deploy work (out of scope).
   }
-  post { cleanup { node('docker') { cleanWs() } } }
 }
 ```
 
@@ -177,7 +187,10 @@ pipeline {
 - **Socket group ID:** the agent's entrypoint writes it to `/home/jenkins/agent/docker-gid`, and the pipeline reads it once.
 - **`--add-host`:** makes `host.docker.internal` resolve on a Linux host as well as on Docker Desktop. testcontainers' Postgres publishes on all interfaces, so the backend stage reaches it through the host gateway in both places (NFR-3).
 
-The `Jenkinsfile` contains no gate logic. Every `steps` block is `checkout scm` and one script (AC-11). Each workspace is cleaned after its stage and at the end of the build (AC-16). `main` runs the same pipeline (decision 4).
+The `Jenkinsfile` contains no gate logic. Every `steps` block is `checkout scm` and one script (AC-11). `main` runs the same pipeline (decision 4).
+
+- **Workspace cleanup (AC-16).** Each stage with an `agent` gets its own workspace, and the parallel gates can't share one. So **every stage cleans its own workspace** in a `post { cleanup { cleanWs() } }` block. `cleanup` runs after `always` and `failure`, so reports are published and E2E artefacts archived before deletion. Because every build ends with an empty workspace, a stage that fails before writing its report can never publish a stale file from an earlier build, even with `allowEmptyResults: true` (AC-15).
+- **Timeouts and the lock (AC-14, AC-16).** Stage `options` wrap agent allocation, so a stage-level timeout on E2E would also count time spent waiting for `e2e-stack`. A build that queued for 10 minutes would then be killed partway through a 6-minute run. E2E therefore takes the lock in `options`, and puts its 15-minute **execution** timeout inside `steps`, where it starts only once the lock is held. The wait for the lock is bounded by the build's overall timeout, raised to 60 minutes so a build can queue behind one or two others and still finish. The gate and Images stages keep stage-level timeouts, since nothing queues in front of them.
 
 ### 6.2 Stage images (AC-11, NFR-2)
 
@@ -192,9 +205,9 @@ These are built through `agent { dockerfile }`, so the host's layer cache makes 
 
 **The problem.** The app's compose file publishes ports on the host's `127.0.0.1`. Inside the E2E stage container, `127.0.0.1` is the container itself, so Playwright can't reach the published port. On a Linux host, `host.docker.internal` (the gateway) can't reach ports bound only to the host's loopback either.
 
-**The design.** `e2e.sh` gains an optional CI mode, used when `E2E_ATTACH_CONTAINER` is set. After `docker compose up -d --build --wait`, it runs:
+**The design.** `e2e.sh` gains an optional CI mode, switched on by `E2E_NETWORK_ATTACH=true`. It takes the ID of the container it is running in from `$HOSTNAME`, read **inside** the stage container, where Docker sets it to the container ID. The pipeline's `env.HOSTNAME` can't be used: it is evaluated in the pipeline context and may be the agent's hostname, or missing. After `docker compose up -d --build --wait`, it runs:
 
-1. `docker network connect senus_default "$E2E_ATTACH_CONTAINER"`. The stage container joins the app stack's network.
+1. `docker network connect senus_default "$HOSTNAME"`. The stage container joins the app stack's network.
 2. `export PLAYWRIGHT_BASE_URL=http://web:3000`. Playwright reaches `web` by its service name, with no host ports involved.
 3. The existing `cleanup` trap first runs `docker network disconnect` (ignoring errors), then `down -v`.
 
