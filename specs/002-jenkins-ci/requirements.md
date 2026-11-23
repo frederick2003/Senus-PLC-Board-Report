@@ -91,29 +91,30 @@ Findings from 001 that this spec must handle:
 - **AC-12:** The backend gate (`backend-check.sh`) and the frontend gate (`frontend-check.sh`) run as **parallel** stages. The backend stage sets `TESTCONTAINERS_HOST_OVERRIDE`. Both report the same test counts as a local run, including the integration tests (no skips). *Verified by:* comparing the build log with a local run at the same commit.
 - **AC-13:** After the gates pass, an **Images** stage builds the `runtime` targets of the `api` and `web` images. A build failure fails the pipeline. *Verified by:* the build log.
 - **AC-14:** An **E2E** stage runs `e2e.sh` against the compose stack and always tears it down, even if the build fails or is aborted. Two builds running at the same time don't collide. Either each build uses its own compose project name and its own ports, or e2e stages are serialised with a lock. A fresh agent installs Playwright's browsers itself. *Verified by:* two PR builds triggered together, both green; `docker ps -a` and `docker volume ls` show nothing left behind.
-- **AC-15:** Every run produces test and coverage reports:
-  - **JUnit XML** from pytest, Vitest and Playwright, published with the JUnit plugin;
-  - **coverage** from pytest (`coverage.xml`) and Vitest (Cobertura or LCOV), published with the Coverage plugin.
+- **AC-15:** Every test stage **that runs** publishes its reports, including when the stage itself fails:
+  - **JUnit XML:** pytest and Vitest in the gate stages, Playwright in E2E, published with the JUnit plugin;
+  - **coverage:** pytest (`coverage.xml`) and Vitest (Cobertura or LCOV), published with the Coverage plugin.
 
-  A test failure makes the build and the `Jenkins` check fail. Coverage is **reported, not enforced**, in this spec. *Verified by:* a build page showing the test trend and coverage, and a deliberately failing test turning the check red.
-- **AC-16:** A failure is easy to diagnose:
-  - each stage has a timeout;
-  - log lines have timestamps;
-  - the workspace is cleaned after each build;
-  - a failed e2e run keeps the Playwright report and traces as build artefacts;
-  - the failing stage is named in the check run summary.
+  A stage that is skipped because an earlier stage failed (for example, E2E after a red gate) publishes nothing, and its absence does not fail the publish step. A test failure makes the build and the `Jenkins` check fail. Coverage is **reported, not enforced**, in this spec.
 
-  *Verified by:* a throwaway PR with a lint error showing a red `Jenkins` check that names the failing stage. Fixing the error turns it green.
+  *Verified by:*
+  - a green build page showing all three JUnit results and both coverage reports;
+  - a deliberately failing backend test, which turns the check red, publishes the backend JUnit report with that failure, and skips E2E without a report error.
+- **AC-16:** A failure is easy to diagnose. Each part is checked on its own:
+  - **Failing stage in the check summary.** *Verified by:* a throwaway PR with a lint error shows a red `Jenkins` check whose summary names the failing stage; fixing the error turns it green.
+  - **Stage timeouts.** Each stage has a timeout. *Verified by:* temporarily lowering one stage's timeout below its run time on a throwaway branch; the build fails with a timeout message naming that stage.
+  - **Timestamps.** Every console log line starts with a timestamp. *Verified by:* reading any build's console log.
+  - **Workspace cleanup.** The workspace is cleaned after each build, pass or fail. *Verified by:* listing the agent's workspace directory for that job after a build; it is empty.
+  - **E2E artefacts on failure.** A failed E2E run keeps the Playwright HTML report and traces as build artefacts. *Verified by:* the AC-14 failure path (the database stopped mid-run, as in 001 T12) produces a build whose artefacts include `playwright-report/` and at least one trace file.
 
 ### Merge gate
 
-- **AC-17:** A repository **ruleset** on `dev` and `main` requires the `Jenkins` check. Its only bypass actor is the **Repository admin** role, in *pull requests only* mode. *Verified by:* `gh api repos/…/rulesets` showing the rule, and a PR with a red check that can't be merged without the bypass. **This depends on a founder decision:** rulesets need the repository to be public, or GitHub Pro (the API returns 403 on a private repository on the free plan). Until then, this AC stays open and the check is advisory.
+- **AC-17:** A repository **ruleset** on `dev` and `main` requires the `Jenkins` check. Its only bypass actor is the **Repository admin** role, in *pull requests only* mode. *Verified by:* `gh api repos/…/rulesets` showing the rule, and a PR with a red check that can't be merged without the bypass. **This depends on a founder decision:** rulesets need the repository to be public, or GitHub Pro (the API returns 403 on a private repository on the free plan). Until then, this AC stays open. GitHub doesn't block merges without a green `Jenkins` check, but the rules themselves still apply: the green-check and CI bypass rules in CLAUDE.md §9 and ADR-0002 must be followed by hand.
 - **AC-18:** The **CI bypass** procedure from ADR-0002 is written down for daily use in `docs/runbooks/ci.md`:
   - when a bypass is allowed;
   - that all three gates must pass locally at the PR head SHA;
   - the **CI bypass** section the PR must contain;
-  - the target-branch freeze;
-  - that the PR fixing a red post-bypass build is the **one exception to the freeze**, and may merge with a green `Jenkins` check. ADR-0002 doesn't say this explicitly.
+  - the target-branch freeze, exactly as ADR-0002 states it. Open question 5 covers how to recover from a red post-bypass build; the runbook adds that recovery path only once an ADR defines it.
 
   A `.github/pull_request_template.md` has sections for the spec and ACs, and an optional CI bypass section. *Verified by:* review.
 
@@ -148,3 +149,10 @@ Findings from 001 that this spec must handle:
 2. **E2E on every PR, or only on `dev` and `main`?** The proposal is every PR: about 2–3 minutes warm, and it catches integration breaks before merge.
 3. **One `Jenkins` check, or one per stage?** The proposal is a single required `Jenkins` check that names the failing stage in its summary (AC-8, AC-16). It's simpler to require in the ruleset.
 4. **Should `main` also run the full pipeline before CD exists?** The proposal is yes: the same CI as `dev`, so a release PR is checked too.
+5. **How to recover from a red post-bypass build (needs an ADR).** ADR-0002 freezes the target branch until the bypassed merge commit builds green, and it doesn't allow any other merge into the frozen branch. But the fix for a red build has to merge into that same branch. As accepted, the rule therefore leaves the branch frozen with no way to unfreeze it.
+
+   ADR-0001 makes accepted ADRs immutable, so a new ADR replacing that clause of ADR-0002 must define the recovery path. A spec can't add the exception. The proposed new rule:
+
+   > The fix PR may merge with a green `Jenkins` check, never by bypass. The freeze then lifts when Jenkins builds the resulting head green.
+
+   This doesn't block spec 002's design. It only matters once a bypass has happened *and* the bypassed commit's build is red. Even without the ruleset, the bypass and freeze rules apply by hand, so the new ADR should be accepted before the first bypass is ever used.
