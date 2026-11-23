@@ -28,7 +28,7 @@ Constraints:
 | Jenkins configured in the UI | Fastest first build | Can't be rebuilt or reviewed. Breaks CLAUDE.md §11 |
 | *Hosting:* EC2 from day one | Real webhooks and status checks now | About €25–35 a month while running. Built by hand before the IaC tool is chosen, so spec 003 would have to adopt it |
 | *Agent Docker:* Docker-in-Docker sidecar | Each build gets its own Docker engine | Needs privileged containers. Image cache starts cold every build. Harder networking for testcontainers |
-| *Triggers:* poll GitHub | Nothing extra to run | Builds start minutes late, and polling uses up the GitHub API quota |
+| *Triggers:* poll GitHub as the main trigger | Nothing extra to run | Builds start minutes late, and frequent polling uses up the GitHub API quota. An hourly scan is kept as a backstop for missed webhooks (point 5) |
 | *GitHub auth:* personal access token | Quick to create | A long-lived token tied to one person. Basic commit statuses only. Lower rate limits |
 
 ## Decision
@@ -46,12 +46,16 @@ We run CI/CD on **Jenkins LTS**, and every part of it is defined in the repo.
 4. **It runs locally first, then moves to EC2.**
    - **Sprint 1 (spec 002):** the controller, the agent and a webhook relay run as a separate docker compose stack on the developer's machine (`ci/jenkins/docker-compose.yml`), alongside the app stack.
    - **Sprint 2 (spec 003):** the same image and `casc.yaml` move to an EC2 instance, provisioned by the IaC tool from ADR-0003. The instance has an **IAM instance role**, so Jenkins stores no AWS keys. It is stopped when idle, and webhooks are delivered straight to it over HTTPS.
-5. **Locally, GitHub webhooks reach Jenkins through a relay.** A `smee-client` container forwards events from a smee.io channel to the controller's `/github-webhook/` endpoint. The webhook carries a shared secret that Jenkins checks, so forged events are rejected. On EC2, only the webhook URL changes.
+5. **Locally, GitHub webhooks reach Jenkins through a relay.** A `smee-client` container forwards events from a smee.io channel to the controller's `/github-webhook/` endpoint. On EC2, only the webhook URL changes.
+   - **Signature check:** GitHub signs each delivery with an HMAC-SHA256 of the payload, keyed with the webhook secret (the `X-Hub-Signature-256` header). The secret itself is never sent. Jenkins recomputes the signature with its copy of the secret and rejects any delivery that doesn't match, so forged or altered events are dropped.
+   - **Missed events:** GitHub does not retry a failed delivery. Events are lost while the local machine is off, while the EC2 instance is stopped, or if the relay drops one. The webhook is therefore the fast path, not the only path:
+     - **Backstop:** the multibranch job also runs a periodic branch scan, every 1 hour (JCasC `periodicFolderTrigger`). The scan compares each branch and PR head with the last commit built, and builds anything new. A missed event is therefore recovered within an hour of Jenkins being up, including right after the EC2 instance starts.
+     - **Manual step:** when a PR's required `Jenkins` check run is missing or stuck at "Expected", the developer either clicks **Scan Multibranch Pipeline Now** on the job, or redelivers the event from the GitHub App's *Advanced → Recent deliveries* page. A failed delivery shows there with its error.
 6. **Jenkins talks to GitHub as a GitHub App.** A private GitHub App, installed only on this repo, gives Jenkins short-lived tokens. It reports each build as a **check run** on the PR, and the PR gate requires that check. The App's private key and the webhook secret are the only credentials Jenkins stores:
    - **Locally:** JCasC reads them from git-ignored files or environment variables.
    - **On EC2:** they come from AWS Secrets Manager or SSM.
 
-   They are used only through `withCredentials`, and are never echoed.
+   In Pipeline steps, they are used only through `withCredentials`. The GitHub plugins use them directly for branch indexing and webhook validation. They are never echoed.
 7. **What the pipeline runs:**
    - **On every PR and branch:** the backend and frontend gates as `parallel` stages, then image builds, then `e2e.sh`, with JUnit and coverage reports published.
    - **On merge to `main` (CD, once spec 003 exists):** push images to ECR, run migrations as a one-off ECS task, deploy, smoke-test the live URL, and require a manual `input` approval before any infrastructure apply.
@@ -67,6 +71,7 @@ Spec 002 fixes the exact versions (Jenkins LTS, plugins, agent image) and the st
   - No AWS spend this sprint.
 - **Accepted risk: the Docker socket.** A build can control the host's Docker engine, so a malicious PR could reach the host. We accept this because the repo has a single owner, Jenkins only builds branches and PRs from this repo (not forks), and on EC2 the instance does nothing but CI. If the repo ever accepts outside contributors, revisit this decision: switch to rootless or Docker-in-Docker agents, or require approval before building fork PRs.
 - **Accepted risk: smee.io.** smee.io is a public relay. Anyone who knows the channel URL can read the webhook payloads, which hold repo metadata but no code or secrets. So the channel URL is treated as a secret (git-ignored env), and the webhook secret stops forged events. The relay goes away when Jenkins moves to EC2.
+- **Accepted risk: missed webhooks.** A commit pushed while Jenkins is down gets no build until the hourly scan or a manual rescan (point 5). It can't be merged unnoticed: the PR's required check stays at "Expected" and blocks the merge. The cost is up to an hour's delay, and a small amount of GitHub App API quota for the hourly scan, which is far under its limits.
 - **Harder:**
   - While Jenkins runs locally, CI only works when the developer's machine is on. Sprint 1 PRs may be merged on a local green run, recorded in the PR.
   - We have to keep the controller and plugins patched. Plugin versions are pinned and updated on purpose.
