@@ -46,6 +46,7 @@ bash ci/scripts/e2e.sh              # builds and starts the stack, runs Playwrig
 - **Ports for e2e.** `e2e.sh` uses `WEB_PORT` from the environment or `.env`, for example `WEB_PORT=13000 DB_PORT=15432 bash ci/scripts/e2e.sh`.
 - **Linux browser libraries.** On a fresh Linux machine, run `cd frontend && pnpm test:e2e:install` once (as root) to install them.
 - **Fast backend run.** `cd backend && uv run pytest -m "not integration"` skips the Docker-based tests.
+- **Running the gates inside a container** (for example a CI agent using the host's Docker socket): set `TESTCONTAINERS_HOST_OVERRIDE` to an address where the container can reach the host's published ports (`host.docker.internal` on Docker Desktop). Otherwise testcontainers dials `localhost`, which is the agent container itself.
 
 ### 3. Install the pre-commit hooks
 

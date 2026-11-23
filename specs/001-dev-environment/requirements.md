@@ -82,3 +82,37 @@ Before any domain work, we need a working skeleton for the backend, frontend and
    - with built images and an empty volume, it took about 24 s.
 
    The uncached build time depends on the network, not on the stack, so the 3-minute bound now applies once images are built. The README warns that the first build takes several minutes. Caching the first build in CI (a registry cache or a prebuilt dependency image) belongs to spec 002/003.
+
+## Verification (21 Nov 2026)
+
+All ACs are met. "T15 Windows" and "T15 Linux" refer to the full Quickstart runs recorded in `sprints/sprint-0.md` (21 Nov). Each ran in a fresh clone of `feat/001-docs`, on Windows 11 (Git Bash, Docker Desktop 28.4, Compose 2.40) and in a clean `node:24.22.3-trixie-slim` container (uv 0.13.7, Docker CLI 28.4). Per-task evidence is in `tasks.md`.
+
+| AC | Met | Evidence |
+| --- | --- | --- |
+| AC-1 | ✓ | T2: uv project, `src/app/` layout; `uv sync --frozen` in both T15 runs |
+| AC-2 | ✓ | T2/T4: `create_app` factory; `test_health_returns_ok_without_database` with a DB dependency that fails if used; `/health` → `{"status":"ok"}` in both T15 runs |
+| AC-3 | ✓ | T4/T5: 503 `database_unavailable` unit tests; `test_ready_returns_ready_when_database_reachable` (testcontainers); `/health/ready` → `ready` in both T15 runs |
+| AC-4 | ✓ | T2: typed `Settings`; missing `DATABASE_URL` → exit 1 `Field required`. Variables are listed in `.env.example` (compose) and `backend/.env.example` (host run, T14) |
+| AC-5 | ✓ | T3: one `DomainError` handler plus validation, HTTP and 500 handlers, all returning `{code, detail}` (tests in `backend-check.sh`) |
+| AC-6 | ✓ | T3: `http_request` JSON log line with `request_id`, `path`, `status`, `duration_ms`; `X-Request-ID` echoed or generated (tests) |
+| AC-7 | ✓ | T5: `test_migrations_upgrade_and_downgrade_cleanly`, `test_vector_extension_enabled_after_upgrade`; `alembic upgrade head` → `0001` in both T15 host runs |
+| AC-8 | ✓ | T2: `test_openapi_routes_declare_summary_and_response_model`; `/openapi.json` consumed by `pnpm gen:api` in both T15 runs |
+| AC-9 | ✓ | T7: Next 15.5 / React 19 / strict TS / Tailwind 4, `packageManager: pnpm@10.10.0`, feature layout |
+| AC-10 | ✓ | T7: `config throws listing missing API_BASE_URL`; `node server.js` without it → exit 1 `ConfigError` |
+| AC-11 | ✓ | T9: Server Component page via `fetchApiReadiness`, `loading.tsx` and `error.tsx`; "API: ready" in both T15 runs (compose and `pnpm dev`) |
+| AC-12 | ✓ | T8: `pnpm gen:api` → `schema.d.ts`; regenerated in both T15 runs with no diff |
+| AC-13 | ✓ (reworded, Decision 4) | `up -d --wait` with built images: Windows 13 s, Linux 20 s. Builds: Windows 23 s (warm cache), Linux 334 s (near-cold, 101 s of it `pnpm install`), T11 `--no-cache` 360 s. All completed without manual steps, and the page showed "API: ready" |
+| AC-14 | ✓ | T11: `logs api` → `Running upgrade -> 0001` before serving; data survives `down`/`up` without `-v` |
+| AC-15 | ✓ | T6/T10: multi-stage images, `id -u` → 10001 for api and web, no dev dependencies in the runtime stages |
+| AC-16 | ✓ | `backend-check.sh` (also runs `mypy --strict` on `tests`): Windows 37 passed. Linux 37 passed, run with `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal` (see the note below) |
+| AC-17 | ✓ | T4/T5: `/health` unit test, testcontainers `/health/ready` integration test, 503 via dependency override |
+| AC-18 | ✓ | `frontend-check.sh` (also runs `format:check`): 14 passed on both platforms, including `shows API ready`/`unavailable` and the readiness fetch on 200, 503 and network error |
+| AC-19 | ✓ | `e2e.sh` → `landing page shows API ready` passed on both platforms (Linux after `pnpm test:e2e:install`) |
+| AC-20 | ✓ | T13: `pre-commit run --all-files` passes on both platforms; `data/x.pdf` commit rejected; gitleaks catches a fake AWS key |
+| AC-21 | ✓ | T14: README Quickstart and CLAUDE.md §13 |
+| AC-22 | ✓ | Every Quickstart and §13 command passed in both T15 runs (`sprints/sprint-0.md`, 21 Nov) |
+| NFR-1 | ✓ | `.env` gitignored, `.env.example` files committed, gitleaks hook passes |
+| NFR-2 | ✓ | Python 3.12 (`requires-python`), Node 24 (`.nvmrc`, `engines`), pnpm via `packageManager`, exact base image tags |
+| NFR-3 | ✓ | All gate scripts are non-interactive and exit non-zero on failure (T12 failure path; the Linux `backend-check.sh` failure below exited 1) |
+
+**Note (Linux run, AC-16):** the first Linux run used `--network host`. Docker Desktop's host networking doesn't forward the random ports testcontainers publishes, so the three integration tests errored with `Connection refused`, and the gate correctly exited 1. Re-run in a fresh clone on the bridge network with `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal`: 37 passed. This only affects gates running inside a container. The README notes it, and spec 002 must set it for Jenkins agents.
