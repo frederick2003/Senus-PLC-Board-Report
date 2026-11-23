@@ -11,4 +11,11 @@ ENV JAVA_OPTS="-Djenkins.install.runSetupWizard=false" \
 COPY --chown=jenkins:jenkins plugins.txt /usr/share/jenkins/ref/plugins.txt
 RUN jenkins-plugin-cli --plugin-file /usr/share/jenkins/ref/plugins.txt --verbose
 
+# casc.yaml is read straight from the image path (CASC_JENKINS_CONFIG), so every start
+# applies the committed configuration, never a copy left in jenkins_home.
 COPY --chown=jenkins:jenkins casc.yaml /usr/share/jenkins/ref/casc.yaml
+
+# Resets jenkins_home/plugins on every start, so a persisted newer or removed plugin can't
+# outlive its pin; then hands over to the image's own tini + jenkins.sh (see entrypoint.sh).
+COPY --chmod=0755 entrypoint.sh /usr/local/bin/senus-controller-entrypoint.sh
+ENTRYPOINT ["/usr/local/bin/senus-controller-entrypoint.sh"]

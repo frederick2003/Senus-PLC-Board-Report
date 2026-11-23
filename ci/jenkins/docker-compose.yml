@@ -21,7 +21,10 @@ services:
       # Loopback only: Jenkins is never exposed on the network (AC-4).
       - "127.0.0.1:${JENKINS_PORT:-8080}:8080"
     volumes:
-      # Build history only. Configuration is rebuilt from casc.yaml on every start (AC-3).
+      # Persists Jenkins state: build history, workspaces metadata and runtime files. It does NOT
+      # decide configuration or plugins: casc.yaml is read from the image on every start, and
+      # the entrypoint resets jenkins_home/plugins to the pinned set (AC-1, AC-3). `down -v`
+      # is a full reset that also deletes build history.
       - jenkins_home:/var/jenkins_home
     secrets:
       - admin-password
