@@ -45,3 +45,8 @@ fi
 own_for_container "${admin_password_file}"
 
 echo "==> [init-secrets] done: ${secrets_dir}"
+if [[ "$(uname -s)" == "Linux" && "$(id -u)" != "${CONTAINER_UID}" ]]; then
+    echo "==> [init-secrets] read the admin password with: sudo cat ${admin_password_file}"
+else
+    echo "==> [init-secrets] read the admin password with: cat ${admin_password_file}"
+fi
