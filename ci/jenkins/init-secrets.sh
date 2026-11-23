@@ -48,7 +48,9 @@ own_for_container "${admin_password_file}"
 # the JCasC credential `agent-ssh`; the public key is authorised on the agent at start-up.
 agent_key_file="${secrets_dir}/agent-ssh-key"
 agent_pub_file="${agent_key_file}.pub"
-if [[ -f "${agent_key_file}" && -f "${agent_pub_file}" ]]; then
+# A pair counts as complete only if the public key is non-empty: an empty .pub (left by an
+# older version of this script) is treated as missing and rebuilt.
+if [[ -f "${agent_key_file}" && -s "${agent_pub_file}" ]]; then
     echo "==> [init-secrets] agent-ssh-key pair exists, leaving it unchanged"
 elif [[ -f "${agent_key_file}" ]]; then
     # ssh-keygen writes the private key before the public one, so an interrupted first run can
@@ -56,12 +58,23 @@ elif [[ -f "${agent_key_file}" ]]; then
     # compose could never supply the agent's required `agent-ssh-key.pub` secret.
     # On native Linux the private key may already belong to uid 1000 (own_for_container), so
     # reading it can need sudo.
+    # Derive into a temporary file in the same directory and move it into place only on
+    # success, so a failed or cancelled attempt (e.g. a declined sudo prompt) leaves no .pub
+    # behind and the next run retries.
+    pub_tmp="$(mktemp "${secrets_dir}/.agent-ssh-key.pub.XXXXXX")"
+    trap 'rm -f "${pub_tmp}"' EXIT
     if [[ -r "${agent_key_file}" ]]; then
-        ssh-keygen -y -f "${agent_key_file}" > "${agent_pub_file}"
+        derive=(ssh-keygen -y -f "${agent_key_file}")
     else
         echo "==> [init-secrets] reading agent-ssh-key needs sudo to rebuild the public key"
-        sudo ssh-keygen -y -f "${agent_key_file}" > "${agent_pub_file}"
+        derive=(sudo ssh-keygen -y -f "${agent_key_file}")
     fi
+    if ! "${derive[@]}" > "${pub_tmp}" || [[ ! -s "${pub_tmp}" ]]; then
+        echo "==> [init-secrets] could not rebuild agent-ssh-key.pub; nothing changed, re-run to retry" >&2
+        exit 1
+    fi
+    mv -f "${pub_tmp}" "${agent_pub_file}"
+    trap - EXIT
     echo "==> [init-secrets] agent-ssh-key.pub was missing: rebuilt it from agent-ssh-key"
 else
     # A fresh pair. Any orphaned public key without its private key is replaced.
