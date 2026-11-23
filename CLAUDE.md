@@ -112,7 +112,30 @@ The spec lifecycle and how it maps to Linear are in `specs/README.md`. Each spec
 
 ## 8. Sprints
 
-We run weekly sprints. Each `sprints/sprint-N.md` holds the goal, the committed specs and tasks, a short daily log, a demo note and a retro. Planned roadmap (adjust at each sprint planning):
+We run weekly sprints, Monday to Sunday. Each `sprints/sprint-N.md` holds the goal, the committed specs and tasks, a short daily log, a demo note and a retro. Each sprint file is mirrored by a Linear team document in `SEN` named `Sprint N: <title>`, so the sprint's state is readable without opening the repo.
+
+**During the sprint:** add one line to the daily log each working day, even if it is "no progress". Update an item's status in the Committed table when it changes.
+
+**End of sprint (on the last day, or at the first session after it ends):**
+
+1. **Close the sprint file.**
+   - Set every Committed and Stretch row to its final status: Done (with PR or issue IDs), or "→ Sprint N+1" with the reason.
+   - Set the header **Status** to "Closed <date>".
+   - Fill in **Sprint review**: whether the goal was met, done vs carried counts, what was shown, AC evidence links, PRs merged, and scope changes.
+   - Fill in **Retro** (Keep / Change / Try). If an agent drafts it, mark it as a draft for the founder to edit.
+2. **Update Linear.**
+   - Retitle slipped issues from `[S<n>]` to `[S<n+1>]` and move their due dates.
+   - Set Projects whose specs shipped to Completed.
+   - Add a `Sprint <n+1>` milestone to each Project that has work in the new sprint.
+3. **Mirror to Linear.** Update the `Sprint N: <title>` team document so it matches the closed file. It holds the goal, the outcome per item with issue links, the review, and the retro.
+4. **Open the next sprint.**
+   - Create `sprints/sprint-<n+1>.md` from the previous file's structure, with carried-over items first. Size the commitment from the last sprint's actual throughput.
+   - Mark it **Proposed** until the founder confirms it.
+   - Create its Linear document.
+   - Adjust the roadmap below if dates shift.
+5. **Hand off.** Update the Linear context document (current focus, decisions log), and log the session in `docs/ai-workflow.md`. Commit the sprint files through a `chore/` PR into `dev`.
+
+Planned roadmap (adjust at each sprint planning):
 
 | Sprint | Goal |
 | ------ | ---- |

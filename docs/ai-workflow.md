@@ -76,3 +76,15 @@ How AI tools were used to build this project: what each was asked, what was kept
   - Keep this repo's conventions (weekly sprints, spec folders, `feat/NNN-*` branches) rather than adopt Zentry's sprint-less model wholesale. Sprints appear in Linear as `[S<n>]` title prefixes and `Sprint N` milestones, not as cycles.
   - Backfill every 001 task, not only the open ones.
   - CodeRabbit reviews PRs into both `dev` and `main`.
+
+### 23 Nov 2026: Sprint 0 close and end-of-sprint routine (SEN-26)
+
+- **Asked:** after PRs #17 and #18 merged, close the sprint. Keep the sprint files updated whenever a sprint ends, and mirror each one as a Linear document. Add the routine to CLAUDE.md so it happens every time.
+- **Done:**
+  - `sprints/sprint-0.md` now has final statuses, a review and a retro.
+  - `sprints/sprint-1.md` is drafted and marked **Proposed**.
+  - Linear has the "Sprint 0" and "Sprint 1" team documents. Project 001 is Completed, and the slipped issues are retitled `[S1]`.
+  - CLAUDE.md §8 now has a five-step end-of-sprint routine, and `specs/README.md` points to it.
+- **Left for the founder:**
+  - The retro was drafted by the agent from the daily log and this file, and is marked for the founder to edit.
+  - The Sprint 1 scope is a proposal. It cuts the commitment to the carried-over foundations and moves "Ingestion and parsing" to Sprint 2, following the retro's "commit to less".

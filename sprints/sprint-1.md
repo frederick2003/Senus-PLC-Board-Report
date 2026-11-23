@@ -1,0 +1,62 @@
+# Sprint 1: Decisions, CI and the corpus
+
+| | |
+| --- | --- |
+| **Dates** | Mon 23 Nov – Sun 29 Nov 2026 |
+| **Goal** | Every decision that blocks ingestion is recorded, Jenkins checks every PR, and the source corpus is catalogued so ingestion can start against a fixed set of files. |
+| **Status** | **Proposed.** Drafted at the Sprint 0 close (SEN-26); the founder confirms the commitment |
+| **Linear** | Team document "Sprint 1: Decisions, CI and the corpus"; issues prefixed `[S1]` |
+
+The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 carried over nine items, and its retro says to commit to less. So this sprint finishes the foundations, and the ingestion spec only gets its requirements drafted. Ingestion and parsing moves to Sprint 2, and the rest of the roadmap shifts by one sprint. Confirm or change this at planning.
+
+## Committed
+
+| ID | Item | Type | Linear | Status |
+| --- | --- | --- | --- | --- |
+| ADR-0001 | Record architecture decisions (adopt ADRs) | ADR | SEN-18 | Not started |
+| ADR-0002 | CI/CD on Jenkins | ADR | SEN-19 | Not started |
+| ADR-0005 | Background jobs: SQS + worker vs in-process | ADR | SEN-24 | Not started |
+| ADR-0006 | Embedding model and vector store | ADR | SEN-25 | Not started |
+| C-1 | Document catalogue `data-catalog.yaml` | Chore | SEN-20 | Not started |
+| C-2 | Docs skeletons (`assumptions`, `validation`, `metrics`) | Chore | SEN-21 | In progress (`ai-workflow.md` done) |
+| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 | Not started (no spec yet) |
+
+## Stretch
+
+| ID | Item | Notes |
+| --- | --- | --- |
+| ADR-0003 | IaC tool: Terraform vs CDK (SEN-22) | Blocks spec 003 (AWS foundation) |
+| ADR-0004 | Auth: Cognito vs app-managed JWT (SEN-23) | Needed by the Board Report UI sprint |
+| 004 | Ingestion and parsing: draft `requirements.md` only | Next free spec number; Linear Project created as Backlog |
+
+## Out of scope this sprint
+
+Extraction, metrics, auth implementation, any AWS resources or deploys.
+
+## Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| Bedrock model access is still not requested (carried from Sprint 0) | Request Claude and embedding model access this week |
+| Jenkins on a local Windows host can't receive GitHub webhooks | Use a local Jenkins in Docker, triggered by polling or by hand, until spec 003 moves it to EC2 |
+| Jenkins agents run the backend gate inside a container | Set `TESTCONTAINERS_HOST_OVERRIDE` (found in 001 T15), and run `pnpm test:e2e:install` on fresh agents |
+
+## Daily log
+
+- **Mon 23 Nov:** Sprint 0 closed (SEN-26). This file drafted from the carried-over items.
+- **Tue 24 Nov:**
+- **Wed 25 Nov:**
+- **Thu 26 Nov:**
+- **Fri 27 Nov:**
+- **Sat 28 Nov:**
+- **Sun 29 Nov:**
+
+## Sprint review
+
+_At sprint close (CLAUDE.md §8): what was shown, which ACs were met, evidence links, and what was carried over and why._
+
+## Retro
+
+- **Keep:**
+- **Change:**
+- **Try:**
