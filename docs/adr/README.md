@@ -16,7 +16,7 @@ Significant architectural decisions are recorded here, one per file, in Michael 
 | ADR | Title | Status | Linear |
 | --- | --- | --- | --- |
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted | SEN-18 |
-| [0002](0002-ci-cd-on-jenkins.md) | CI/CD on Jenkins, configured as code, local first and then on EC2 | Proposed | SEN-19 |
+| [0002](0002-ci-cd-on-jenkins.md) | CI/CD on Jenkins, configured as code, local first and then on EC2 | Accepted | SEN-19 |
 | 0003 | IaC tool: Terraform vs AWS CDK | Not written | SEN-22 |
 | 0004 | Auth: Amazon Cognito vs app-managed JWT | Not written | SEN-23 |
 | 0005 | Background jobs: SQS + worker vs in-process | Not written | SEN-24 |

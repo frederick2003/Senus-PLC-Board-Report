@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | Proposed |
+| **Status** | Accepted (23 Nov 2026) |
 | **Date** | 23 Nov 2026 |
 | **Deciders** | Founder (with Claude Code drafting) |
 | **Linear** | SEN-19 |
@@ -76,7 +76,7 @@ Spec 002 fixes the exact versions (Jenkins LTS, plugins, agent image) and the st
   - **When:** only while Jenkins runs on the developer's machine (until spec 003 moves it to EC2), and only when the controller can't be started at all. If Jenkins is just stopped, start it and let it build.
   - **Who:** only the founder, as the repository admin, using the ruleset's bypass when merging the PR ("Merge without waiting for requirements to be met"). Agents never bypass the check and never merge with `--admin`. Agents act with the founder's GitHub credentials, so this is enforced by this rule and by CLAUDE.md §9, not by permissions.
   - **Precondition and record:** all three gates must **pass** at the PR's head SHA when run locally: `bash ci/scripts/backend-check.sh`, `frontend-check.sh` and `e2e.sh`. Any failure, or a head SHA that has changed since the run, rules out the bypass. The PR description gets a **CI bypass** section with the reason, the head SHA, and each script's exit code (all 0) and test counts. CodeRabbit comments must still be resolved.
-  - **One at a time:** at most one bypassed merge may be unverified. Jenkins builds only the latest commit on a branch, so a second bypass before the first is checked would leave the first merge commit without a Jenkins build of its own. Before any further bypass, Jenkins must be back up and must have built that merge commit on `dev`: the hourly scan does this, or **Build Now** on the `dev` job. The commit is linked from the PR's CI bypass section. If that build is red, a `Bug` issue is opened and fixed before anything else is merged. If Jenkins stays down after a bypass, further merges wait until it is restored.
+  - **Freeze until verified:** after a bypass, the PR's **target branch** (`dev`, or `main` for a release PR) is frozen. Nothing else merges into it, whether by bypass or with a green check, until Jenkins has built the bypassed merge commit on that branch. Jenkins builds only a branch's latest commit, and the freeze keeps the bypassed commit as the latest one. So the hourly scan, or **Build Now** on that branch's job, builds exactly that commit. Link the build from the PR's CI bypass section; the freeze lifts when the build is green. If the build is red, a `Bug` issue is opened and fixed first, and the freeze stays until a green build. If Jenkins stays down, the branch stays frozen until Jenkins is restored.
 
   The exception ends when Jenkins runs on EC2. Until spec 002 adds the required check, the local gate scripts are the gate, as they were in Sprint 0.
 - **Accepted risk: missed webhooks.** A commit pushed while Jenkins is down gets no build until the hourly scan or a manual rescan (point 5). It can't be merged unnoticed: the PR's required check stays at "Expected" and blocks the merge. The cost is up to an hour's delay, and a small amount of GitHub App API quota for the hourly scan, which is far under its limits.
