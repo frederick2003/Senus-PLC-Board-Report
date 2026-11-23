@@ -9,7 +9,7 @@ useDefault = true
 # default `generic-api-key` rule. This allowlist applies ONLY to that rule, and only when the
 # whole finding has the Jenkins plugin version shape `<name>:<digits/dots/dashes>.v<hex/_>`
 # (the "incrementals"-style versions; plain versions such as `1.30` are never flagged). A
-# generic credential such as `token:1b7e92c0a4f863d591ac07e4b628fd35` does not match the
+# generic credential such as `token:` followed by a 32-character hex string does not match the
 # shape, so it is still caught, in plugins.txt and everywhere else. Every specific rule
 # (github-pat, aws-access-token, slack-bot-token, …) still applies everywhere.
 # Do not loosen it, and do not reintroduce a `paths` + `condition = "AND"` allowlist: on gitleaks
