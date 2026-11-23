@@ -91,21 +91,28 @@ Findings from 001 that this spec must handle:
 - **AC-12:** The backend gate (`backend-check.sh`) and the frontend gate (`frontend-check.sh`) run as **parallel** stages. The backend stage sets `TESTCONTAINERS_HOST_OVERRIDE`. Both report the same test counts as a local run, including the integration tests (no skips). *Verified by:* comparing the build log with a local run at the same commit.
 - **AC-13:** After the gates pass, an **Images** stage builds the `runtime` targets of the `api` and `web` images. A build failure fails the pipeline. *Verified by:* the build log.
 - **AC-14:** An **E2E** stage runs `e2e.sh` against the compose stack and always tears it down, even if the build fails or is aborted. Two builds running at the same time don't collide. Either each build uses its own compose project name and its own ports, or e2e stages are serialised with a lock. A fresh agent installs Playwright's browsers itself. *Verified by:* two PR builds triggered together, both green; `docker ps -a` and `docker volume ls` show nothing left behind.
-- **AC-15:** Every test stage **that runs** publishes its reports, including when the stage itself fails:
+- **AC-15:** Every test stage publishes the reports its test runner produced, including when the stage fails. Any test run that **completes**, with or without failures, always produces and publishes them:
   - **JUnit XML:** pytest and Vitest in the gate stages, Playwright in E2E, published with the JUnit plugin;
   - **coverage:** pytest (`coverage.xml`) and Vitest (Cobertura or LCOV), published with the Coverage plugin.
 
-  A stage that is skipped because an earlier stage failed (for example, E2E after a red gate) publishes nothing, and its absence does not fail the publish step. A test failure makes the build and the `Jenkins` check fail. Coverage is **reported, not enforced**, in this spec.
+  Some stages produce no report files, and their missing reports don't fail the publish step:
+  - a stage skipped because an earlier stage failed (for example, E2E after a red gate);
+  - a stage that fails before its runner writes anything (for example, a timeout or setup error before pytest, Vitest or Playwright starts).
+
+  Such a stage is still shown as failed or skipped. A test failure makes the build and the `Jenkins` check fail. Coverage is **reported, not enforced**, in this spec.
 
   *Verified by:*
   - a green build page showing all three JUnit results and both coverage reports;
-  - a deliberately failing backend test, which turns the check red, publishes the backend JUnit report with that failure, and skips E2E without a report error.
+  - a deliberately failing backend test, which turns the check red, publishes the backend JUnit report with that failure, and skips E2E without a report error;
+  - a gate stage forced to fail before pytest starts (the timeout check in AC-16), which shows the stage as failed and causes no report-publishing error.
 - **AC-16:** A failure is easy to diagnose. Each part is checked on its own:
   - **Failing stage in the check summary.** *Verified by:* a throwaway PR with a lint error shows a red `Jenkins` check whose summary names the failing stage; fixing the error turns it green.
-  - **Stage timeouts.** Each stage has a timeout. *Verified by:* temporarily lowering one stage's timeout below its run time on a throwaway branch; the build fails with a timeout message naming that stage.
+  - **Stage timeouts.** Every stage has a timeout. *Verified by:*
+    - reviewing the `Jenkinsfile`: each stage has a `timeout` option, and the pipeline also has one overall;
+    - temporarily lowering one stage's timeout below its run time on a throwaway branch: the build fails with a timeout message that names that stage.
   - **Timestamps.** Every console log line starts with a timestamp. *Verified by:* reading any build's console log.
   - **Workspace cleanup.** The workspace is cleaned after each build, pass or fail. *Verified by:* listing the agent's workspace directory for that job after a build; it is empty.
-  - **E2E artefacts on failure.** A failed E2E run keeps the Playwright HTML report and traces as build artefacts. *Verified by:* the AC-14 failure path (the database stopped mid-run, as in 001 T12) produces a build whose artefacts include `playwright-report/` and at least one trace file.
+  - **E2E artefacts on failure.** When Playwright has run, a failed E2E stage keeps the Playwright HTML report and traces as build artefacts. If the stage fails before Playwright starts (for example, the compose stack never becomes healthy), the compose status and logs printed by `e2e.sh` are the diagnostics, and no report is expected. *Verified by:* the AC-14 failure path (the database stopped mid-run, as in 001 T12) produces a build whose artefacts include `playwright-report/` and at least one trace file.
 
 ### Merge gate
 
