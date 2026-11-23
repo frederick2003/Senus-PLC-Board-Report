@@ -57,3 +57,22 @@ How AI tools were used to build this project: what each was asked, what was kept
   - `typescript` was being traced into the Next standalone image and is now excluded.
 - **Flagged, not hidden:** a fully cold build (`--no-cache`) takes about 6 minutes, mostly `pnpm install`, so AC-13's "under 3 minutes on a cold machine" isn't met as worded. This is left for a human decision.
 - **Mistake caught:** while testing T13, the main session committed with git hooks bypassed. It then ran the hooks over that commit (all passed) and recorded it here. Commits are not meant to skip hooks.
+
+### 23 Nov 2026: Linear tracking and CodeRabbit (SEN-1)
+
+- **Asked:** set up the Linear team `SEN` the way the founder's other product (Zentry) is set up, and add CodeRabbit as the PR reviewer.
+- **Done in Linear through the Linear MCP connector:**
+  - a "Senus: agent context (read first)" team document;
+  - Projects 001–003, one per spec;
+  - a `Sprint 0` milestone;
+  - 16 backfilled issues for spec 001 (T1–T15 plus the review-fixes PR), each linked to its PR and with blocker relations copied from `tasks.md`;
+  - issues for ADR-0001 to ADR-0006 and chores C-1 and C-2;
+  - a new workspace Area label, `ai`.
+- **Done in the repo:**
+  - `.coderabbit.yaml`, modelled on Zentry's. Its path instructions repeat only the CLAUDE.md rules CI can't check: provenance, no LLM arithmetic, `Decimal` money, no Bedrock in tests, Alembic downgrades, Jenkins credentials and least-privilege IAM.
+  - `specs/README.md`.
+  - Pointers to both in CLAUDE.md §7 and §9.
+- **Human decisions:**
+  - Keep this repo's conventions (weekly sprints, spec folders, `feat/NNN-*` branches) rather than adopt Zentry's sprint-less model wholesale. Sprints appear in Linear as `[S<n>]` title prefixes and `Sprint N` milestones, not as cycles.
+  - Backfill every 001 task, not only the open ones.
+  - CodeRabbit reviews PRs into both `dev` and `main`.

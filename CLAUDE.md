@@ -108,6 +108,8 @@ No feature code is written without a spec. For each feature:
 
 When asked to "start feature X", Claude drafts `requirements.md` first and stops for review before writing the design. When asked to implement, Claude works from `tasks.md` and ticks items off as they land.
 
+The spec lifecycle and how it maps to Linear are in `specs/README.md`. Each spec has a Linear Project in team `SEN` with the same name. Task issues are created when a spec is Approved. Bugs, chores and ADRs are standalone issues. Linear holds **state** (what is in flight, hand-offs); the spec holds **intent**; this file and the code hold **facts**. Start each session with the Linear document "Senus: agent context (read first)".
+
 ## 8. Sprints
 
 We run weekly sprints. Each `sprints/sprint-N.md` holds the goal, the committed specs and tasks, a short daily log, a demo note and a retro. Planned roadmap (adjust at each sprint planning):
@@ -126,7 +128,8 @@ We run weekly sprints. Each `sprints/sprint-N.md` holds the goal, the committed 
 
 - Branches: `main` holds released, deployable code. `dev` is for integration. Feature branches are `feat/NNN-short-name`, `fix/...` or `chore/...`, cut from `dev`.
 - Commits use Conventional Commits (`feat(extraction): add balance sheet schema`). Commit or push only when asked.
-- Every change goes through a PR into `dev`, the Jenkins status check must be green, and the PR description links the spec and the ACs it covers. `dev` → `main` is the release step and triggers deployment.
+- Every change goes through a PR into `dev`, the Jenkins status check must be green, and the PR description links the spec and the ACs it covers. The PR title includes the Linear issue ID (`SEN-N`), so Linear links the PR and moves the issue. `dev` → `main` is the release step and triggers deployment.
+- **CodeRabbit** reviews every PR into `dev` and `main` automatically (config in `.coderabbit.yaml`, which repeats the rules from the CLAUDE.md files that CI doesn't enforce). Resolve or answer its comments before merging. If it pauses after several pushes, comment `@coderabbitai review`. When a rule changes, update CLAUDE.md first, then `.coderabbit.yaml`.
 - Parallel work: independent tasks can run in separate git worktrees (one agent per branch). Common splits are backend and frontend for the same spec, or implementation and tests. Before merging, run `/code-review` and reconcile any spec drift.
 - Log notable AI usage in `docs/ai-workflow.md` as you go: which tool or agent, what it was asked, what was kept or changed, and why. The README's "AI-assisted development workflow" section is built from this log.
 
