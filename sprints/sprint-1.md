@@ -13,7 +13,7 @@ The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 c
 
 | ID | Item | Type | Linear | Status |
 | --- | --- | --- | --- | --- |
-| ADR-0001 | Record architecture decisions (adopt ADRs) | ADR | SEN-18 | Not started |
+| ADR-0001 | Record architecture decisions (adopt ADRs) | ADR | SEN-18 | In review |
 | ADR-0002 | CI/CD on Jenkins | ADR | SEN-19 | Not started |
 | ADR-0005 | Background jobs: SQS + worker vs in-process | ADR | SEN-24 | Not started |
 | ADR-0006 | Embedding model and vector store | ADR | SEN-25 | Not started |
@@ -45,6 +45,7 @@ Extraction, metrics, auth implementation, any AWS resources or deploys, except t
 ## Daily log
 
 - **Mon 23 Nov:** Sprint 0 closed (SEN-26). This file drafted from the carried-over items. Scope confirmed by the founder as proposed; C-4 (Bedrock access) added from the retro; the Sprint 0 retro finalised (SEN-27).
+- **Mon 23 Nov (later):** ADR-0001 written (SEN-18): `docs/adr/` with README index and template; CLAUDE.md §4 and `.coderabbit.yaml` point to it.
 - **Tue 24 Nov:**
 - **Wed 25 Nov:**
 - **Thu 26 Nov:**
