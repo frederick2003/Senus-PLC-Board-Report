@@ -94,7 +94,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
 - [ ] **T6: Stage images and the Jenkinsfile (gates and images).**
   - `ci/images/{backend,frontend,docker}/Dockerfile`, pinned.
   - `ci/scripts/build-images.sh`.
-  - `Jenkinsfile` per design §6.1, without E2E: options, parallel gates with `TESTCONTAINERS_HOST_OVERRIDE` and `--add-host`, Images stage, report publishing, stage and pipeline timeouts, and `post { cleanup { cleanWs() } }` on every stage.
+  - `Jenkinsfile` per design §6.1, without E2E: options, parallel gates with `TESTCONTAINERS_HOST_OVERRIDE` and `--add-host`, Images stage, report publishing, execution timeouts inside `steps` plus the 60-minute pipeline timeout (design §6.1), no `skipDefaultCheckout()`, and `post { cleanup { cleanWs() } }` on each stage that has an `agent` (Backend, Frontend and Images). Do not add cleanup to the `Gates` parent stage, which has no agent or workspace.
 
   _ACs: AC-11, AC-12, AC-13, AC-15, AC-16 (part)._ _Check:_
   - a green PR build with gate test counts equal to local;
@@ -107,7 +107,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - **Spike** design §6.3 first: network-attach from a stage container on Docker Desktop.
   - `ci/images/e2e/Dockerfile`.
   - The `e2e.sh` CI mode (`E2E_NETWORK_ATTACH=true`, container ID from `$HOSTNAME` inside the stage container).
-  - An E2E stage with `lock('e2e-stack')` in `options`, a 15-minute timeout inside `steps`, JUnit, artefacts on failure, and per-stage `cleanWs()`.
+  - An E2E stage with `lock('e2e-stack')` in `options`, a 15-minute timeout inside `steps`, JUnit, artefacts on failure, and `post { cleanup { cleanWs() } }`.
 
   _ACs: AC-14, AC-16 (part)._ _Check:_
   - the spike result is recorded (or the fallback chosen and design §6.3 updated), including that the ID `e2e.sh` attaches matches the running stage container (`docker ps`);

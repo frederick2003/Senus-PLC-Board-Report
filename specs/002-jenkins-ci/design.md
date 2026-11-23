@@ -131,16 +131,20 @@ pipeline {
     timeout(time: 60, unit: 'MINUTES')   // whole build, including any wait for the e2e-stack lock
     disableConcurrentBuilds(abortPrevious: true)
     buildDiscarder(logRotator(numToKeepStr: '20'))
-    skipDefaultCheckout()
+    // No skipDefaultCheckout(): each stage's dockerfile agent needs the checked-out
+    // ci/images/<name>/Dockerfile in its workspace before it can build the stage image.
   }
   stages {
     stage('Gates') {
       parallel {
         stage('Backend') {
           agent { dockerfile { dir 'ci/images/backend'; label 'docker'; args DOCKER_ARGS } }
-          options { timeout(time: 15, unit: 'MINUTES') }
           environment { TESTCONTAINERS_HOST_OVERRIDE = 'host.docker.internal' }
-          steps { checkout scm; sh 'bash ci/scripts/backend-check.sh' }
+          steps {
+            timeout(time: 15, unit: 'MINUTES') {   // execution only: starts after the executor is allocated
+              sh 'bash ci/scripts/backend-check.sh'
+            }
+          }
           post {
             always {
               junit allowEmptyResults: true, testResults: 'backend/test-results/junit.xml'
@@ -149,15 +153,19 @@ pipeline {
             cleanup { cleanWs() }
           }
         }
-        stage('Frontend') { /* same shape, including post { always {…} cleanup { cleanWs() } }:
+        stage('Frontend') { /* same shape, including the timeout inside steps and
+                               post { always {…} cleanup { cleanWs() } }:
                                ci/images/frontend, frontend-check.sh, 10 min,
                                frontend/test-results/junit.xml, frontend/coverage/cobertura-coverage.xml */ }
       }
     }
     stage('Images') {
       agent { dockerfile { dir 'ci/images/docker'; label 'docker'; args DOCKER_ARGS } }
-      options { timeout(time: 15, unit: 'MINUTES') }
-      steps { checkout scm; sh 'bash ci/scripts/build-images.sh' }
+      steps {
+        timeout(time: 15, unit: 'MINUTES') {
+          sh 'bash ci/scripts/build-images.sh'
+        }
+      }
       post { cleanup { cleanWs() } }
     }
     stage('E2E') {
@@ -166,7 +174,6 @@ pipeline {
       environment { CI = 'true'; E2E_NETWORK_ATTACH = 'true' }
       steps {
         timeout(time: 15, unit: 'MINUTES') {  // starts once the lock is held and the container is up
-          checkout scm
           sh 'bash ci/scripts/e2e.sh'
         }
       }
@@ -187,10 +194,10 @@ pipeline {
 - **Socket group ID:** the agent's entrypoint writes it to `/home/jenkins/agent/docker-gid`, and the pipeline reads it once.
 - **`--add-host`:** makes `host.docker.internal` resolve on a Linux host as well as on Docker Desktop. testcontainers' Postgres publishes on all interfaces, so the backend stage reaches it through the host gateway in both places (NFR-3).
 
-The `Jenkinsfile` contains no gate logic. Every `steps` block is `checkout scm` and one script (AC-11). `main` runs the same pipeline (decision 4).
+The `Jenkinsfile` contains no gate logic. Every `steps` block runs one script inside its timeout (AC-11). Jenkins' default checkout runs at the start of each stage with an `agent`, so the source, including that stage's `ci/images/<name>/Dockerfile`, is in the workspace before the stage image is built. This is why the pipeline doesn't use `skipDefaultCheckout()`: with it, and with workspaces cleaned after every stage, a `dockerfile` agent would find no Dockerfile and the stage would fail before running anything. `main` runs the same pipeline (decision 4).
 
 - **Workspace cleanup (AC-16).** Each stage with an `agent` gets its own workspace, and the parallel gates can't share one. So **every stage cleans its own workspace** in a `post { cleanup { cleanWs() } }` block. `cleanup` runs after `always` and `failure`, so reports are published and E2E artefacts archived before deletion. Because every build ends with an empty workspace, a stage that fails before writing its report can never publish a stale file from an earlier build, even with `allowEmptyResults: true` (AC-15).
-- **Timeouts and the lock (AC-14, AC-16).** Stage `options` wrap agent allocation, so a stage-level timeout on E2E would also count time spent waiting for `e2e-stack`. A build that queued for 10 minutes would then be killed partway through a 6-minute run. E2E therefore takes the lock in `options`, and puts its 15-minute **execution** timeout inside `steps`, where it starts only once the lock is held. The wait for the lock is bounded by the build's overall timeout, raised to 60 minutes so a build can queue behind one or two others and still finish. The gate and Images stages keep stage-level timeouts, since nothing queues in front of them.
+- **Timeouts and queueing (AC-14, AC-16).** Stage `options` wrap agent allocation. A stage-level timeout would therefore also count time spent waiting: for one of the agent's 2 executors, which another branch's build may hold, and for E2E, for the `e2e-stack` lock. A stage could then time out before its script even starts. So **every stage puts its execution timeout inside `steps`**: Backend 15, Frontend 10, Images 15 and E2E 15 minutes. E2E takes the lock in `options`. All waiting, for an executor or for the lock, is bounded by the build's overall timeout, raised to 60 minutes so a build can queue behind one or two others and still finish.
 
 ### 6.2 Stage images (AC-11, NFR-2)
 
