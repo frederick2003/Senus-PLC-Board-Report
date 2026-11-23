@@ -110,11 +110,10 @@ _Closed Mon 23 Nov 2026. Linear: "Sprint 0: Foundations" (SEN team document)._
 
 ## Retro
 
-_Drafted by the agent from the daily log and `docs/ai-workflow.md`. The founder should edit it before it's final._
+_Drafted by the agent from the daily log and `docs/ai-workflow.md`, then confirmed by the founder on 23 Nov 2026 (SEN-27)._
 
 - **Keep:**
   - Writing per-task evidence into `tasks.md` as each task lands. T15's sign-off was a check, not an investigation.
-  - Parallel worktrees, one agent per independent task, with the main session re-running every gate itself before pushing.
   - Recording deviations in `design.md` in the same PR.
 - **Change:**
   - **Commit to less.** 11 items were committed and 2 were done. The ADRs were never started because spec 001 alone filled the week. From Sprint 1, size the commitment from the previous sprint's actual throughput.

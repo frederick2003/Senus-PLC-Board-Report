@@ -4,10 +4,10 @@
 | --- | --- |
 | **Dates** | Mon 23 Nov – Sun 29 Nov 2026 |
 | **Goal** | Every decision that blocks ingestion is recorded, Jenkins checks every PR, and the source corpus is catalogued so ingestion can start against a fixed set of files. |
-| **Status** | **Proposed.** Drafted at the Sprint 0 close (SEN-26); the founder confirms the commitment |
+| **Status** | **Confirmed** 23 Nov 2026 (SEN-27). Drafted at the Sprint 0 close (SEN-26) |
 | **Linear** | Team document "Sprint 1: Decisions, CI and the corpus"; issues prefixed `[S1]` |
 
-The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 carried over nine items, and its retro says to commit to less. So this sprint finishes the foundations, and the ingestion spec only gets its requirements drafted. Ingestion and parsing moves to Sprint 2, and the rest of the roadmap shifts by one sprint. Confirm or change this at planning.
+The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 carried over nine items, and its retro says to commit to less. So this sprint finishes the foundations, and the ingestion spec only gets its requirements drafted. Ingestion and parsing is Sprint 2, and the rest of the roadmap has shifted by one sprint (CLAUDE.md §8), which puts submission in the week of 4 Jan 2027.
 
 ## Committed
 
@@ -19,7 +19,8 @@ The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 c
 | ADR-0006 | Embedding model and vector store | ADR | SEN-25 | Not started |
 | C-1 | Document catalogue `data-catalog.yaml` | Chore | SEN-20 | Not started |
 | C-2 | Docs skeletons (`assumptions`, `validation`, `metrics`) | Chore | SEN-21 | In progress (`ai-workflow.md` done) |
-| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 | Not started (no spec yet) |
+| C-4 | Request Bedrock model access (Claude + embeddings) and set an AWS billing alarm. Founder step, from the Sprint 0 retro | Chore | SEN-28 | Not started |
+| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | Not started (no spec yet) |
 
 ## Stretch
 
@@ -31,7 +32,7 @@ The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 c
 
 ## Out of scope this sprint
 
-Extraction, metrics, auth implementation, any AWS resources or deploys.
+Extraction, metrics, auth implementation, any AWS resources or deploys, except the billing alarm in C-4.
 
 ## Risks
 
@@ -43,7 +44,7 @@ Extraction, metrics, auth implementation, any AWS resources or deploys.
 
 ## Daily log
 
-- **Mon 23 Nov:** Sprint 0 closed (SEN-26). This file drafted from the carried-over items.
+- **Mon 23 Nov:** Sprint 0 closed (SEN-26). This file drafted from the carried-over items. Scope confirmed by the founder as proposed; C-4 (Bedrock access) added from the retro; the Sprint 0 retro finalised (SEN-27).
 - **Tue 24 Nov:**
 - **Wed 25 Nov:**
 - **Thu 26 Nov:**
