@@ -88,3 +88,14 @@ How AI tools were used to build this project: what each was asked, what was kept
 - **Left for the founder:**
   - The retro was drafted by the agent from the daily log and this file, and is marked for the founder to edit.
   - The Sprint 1 scope is a proposal. It cuts the commitment to the carried-over foundations and moves "Ingestion and parsing" to Sprint 2, following the retro's "commit to less".
+
+### 23 Nov 2026: Sprint 0 retro and Sprint 1 scope confirmed (SEN-27)
+
+- **Asked:** go through the Sprint 0 retro the agent drafted and the proposed Sprint 1 scope with the founder.
+- **Human changes to the agent's draft:**
+  - Removed "Parallel worktrees" from Keep.
+  - Accepted the other 8 retro items as written.
+  - Accepted the Sprint 1 scope as proposed (foundations only).
+- **Follow-on changes:**
+  - The CLAUDE.md §8 roadmap shifted one sprint and gained a Dates column, so submission moves to the week of 4 Jan 2027.
+  - The retro's "request Bedrock access now" became a tracked Sprint 1 chore, C-4 (SEN-28). It was renamed from C-3 to avoid a clash with Sprint 0's C-3.
