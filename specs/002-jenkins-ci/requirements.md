@@ -1,0 +1,150 @@
+# 002: Jenkins CI pipeline: Requirements
+
+| | |
+| --- | --- |
+| **Status** | In review, 23 Nov 2026 |
+| **Sprint** | 1 |
+| **Depends on** | 001 (shipped), ADR-0002 (accepted) |
+| **Unblocks** | 003 (Jenkins moves to EC2), the required `Jenkins` check on every later PR |
+| **Linear** | [002 Jenkins CI pipeline](https://linear.app/myzentry/project/002-jenkins-ci-pipeline-10bbd21226ac) |
+
+## Context
+
+Spec 001 created the quality gates as plain scripts: `ci/scripts/backend-check.sh`, `frontend-check.sh` and `e2e.sh`. They run on a laptop or in a Linux container. Nothing runs them automatically yet, so a PR can merge without anyone having run them.
+
+ADR-0002 decided how CI works. This spec turns that decision into something testable:
+
+- Jenkins LTS is configured entirely as code in `ci/jenkins/`.
+- The controller runs no builds. One permanent agent runs each stage in a Docker container, using the host's Docker socket.
+- Jenkins runs **locally** in Docker this sprint, and GitHub webhooks reach it through a smee.io relay. It moves to EC2 in spec 003.
+- Jenkins authenticates as a **GitHub App** and reports each build as a `Jenkins` check run on the PR.
+- An hourly scan and documented manual steps recover any missed webhook.
+- A repository ruleset requires the check. The founder can bypass it, under the CI bypass rules.
+
+Findings from 001 that this spec must handle:
+
+- **Testcontainers in a container (T6, T15):** an agent running the backend gate inside a container needs `TESTCONTAINERS_HOST_OVERRIDE`.
+- **Browsers on a fresh agent (T15):** a fresh Linux agent needs `pnpm test:e2e:install`.
+- **Fixed compose project name:** `docker-compose.yml` fixes the project name to `senus`, so two e2e runs at the same time would collide.
+- **No reports yet:** only Playwright writes JUnit today. The backend and Vitest write no JUnit or coverage files.
+- **Slow first build (001 decision 4):** about 6 minutes, mostly `pnpm install`.
+
+## User stories
+
+- **US-1:** As the **founder**, I want every push and PR checked automatically, with the result shown on the PR, so that broken code can't reach `dev` unnoticed.
+- **US-2:** As an **assessor**, I want to rebuild the whole CI setup from the repo with one command and a short runbook, so that I can see it's reproducible and follows Jenkins good practice.
+- **US-3:** As a **developer or agent**, I want a red build to tell me which stage failed and why, with test reports, so that I can fix it without re-running everything locally.
+- **US-4:** As the **founder**, I want missed webhooks and an offline Jenkins to be recoverable with documented steps, so that CI never silently skips a commit.
+
+## Acceptance criteria
+
+### Controller and agent as code
+
+- **AC-1:** `ci/jenkins/` contains:
+  - a `Dockerfile` for the controller, `FROM` an exact `jenkins/jenkins:<lts>-jdk21` tag;
+  - `plugins.txt`, where every plugin is pinned to an exact version;
+  - `casc.yaml`;
+  - an agent `Dockerfile` with the Docker CLI and the compose plugin;
+  - `docker-compose.yml` defining the `controller`, `agent` and `smee` services.
+
+  *Verified by:* a file review, and a check script that fails when any plugin line has no `:version`.
+- **AC-2:** From a clean machine (no Jenkins volumes), `docker compose -f ci/jenkins/docker-compose.yml up -d --build --wait` starts all three services healthy, with no setup wizard and no manual step in the UI. The multibranch job for this repo then exists and has scanned its branches. *Verified by:* a manual run, recorded in the sprint log.
+- **AC-3:** Rebuilding produces the same Jenkins. After `down -v` and `up` again, the jobs, credentials IDs, security settings and agent are the same, and none of it was configured in the UI. *Verified by:* comparing the JCasC export (`/manage/configuration-as-code/viewExport`) before and after; only the expected differences may appear.
+- **AC-4:** The controller has **0 executors**, and every build runs on the permanent agent. Security:
+  - anonymous users can't read anything;
+  - one admin user is created from a secret;
+  - CSRF protection is on;
+  - the agent connects over WebSocket.
+
+  *Verified by:* a JCasC review, and an anonymous `curl` of `/api/json` returning 401/403.
+- **AC-5:** Secrets are kept out of the repo. The GitHub App private key, the webhook secret, the smee channel URL and the admin password are read from a git-ignored `ci/jenkins/secrets/` folder or from environment variables. A committed `ci/jenkins/.env.example` lists them with placeholders, and `casc.yaml` refers to them only by variable. *Verified by:* the gitleaks pre-commit hook passing on `--all-files`, and a review of `casc.yaml`.
+
+### GitHub integration
+
+- **AC-6:** A runbook, `docs/runbooks/jenkins-github-app.md`, lets the founder do the following in the browser:
+  - create the GitHub App, with only these repository permissions:
+    - Checks: write
+    - Contents: read
+    - Metadata: read
+    - Pull requests: read
+    - Commit statuses: write
+  - subscribe it to the push and pull request events;
+  - set its webhook to the smee channel URL, with a secret;
+  - install it on this repository only;
+  - put its key and IDs into `ci/jenkins/secrets/`.
+
+  *Verified by:* the founder following it once, start to finish, with no step missing.
+- **AC-7:** A push to any branch, or opening or updating a PR, starts a build within **60 seconds**, delivered through smee. A webhook delivery with a wrong `X-Hub-Signature-256` is rejected and starts no build. *Verified by:* timing a real push, and sending a forged delivery with `curl`.
+- **AC-8:** Each build of a PR head reports a check run named **`Jenkins`** on that commit. While running it shows in progress; on success it shows success; on failure it shows failure. It links to the Jenkins build. *Verified by:* viewing a real PR.
+- **AC-9:** Missed webhooks are recovered:
+  - The multibranch job runs a periodic scan every **1 hour**.
+  - With Jenkins stopped, push a commit to a PR, then start Jenkins. That commit gets built and gets its `Jenkins` check without any manual step, at the latest by the next scan.
+  - **Scan Multibranch Pipeline Now** builds an unbuilt head straight away.
+  - **Build Now** on a PR's branch job re-publishes the check for a head that has already been built.
+
+  *Verified by:* each case run once on the pinned plugin versions, recorded in the sprint log. If the plugins behave differently, the spec and runbook are updated, as ADR-0002 asks.
+- **AC-10:** Only branches and PRs from this repository are built. PRs from forks are not built automatically. *Verified by:* the GitHub Branch Source trust setting in `casc.yaml`.
+
+### Pipeline
+
+- **AC-11:** The root `Jenkinsfile` is declarative. Each stage calls one `ci/scripts/*.sh` script, so no gate logic lives in Groovy, and each stage runs in a pinned Docker image (`agent { docker { image … } }`). *Verified by:* review. Every command a stage runs can also be run locally from the README.
+- **AC-12:** The backend gate (`backend-check.sh`) and the frontend gate (`frontend-check.sh`) run as **parallel** stages. The backend stage sets `TESTCONTAINERS_HOST_OVERRIDE`. Both report the same test counts as a local run, including the integration tests (no skips). *Verified by:* comparing the build log with a local run at the same commit.
+- **AC-13:** After the gates pass, an **Images** stage builds the `runtime` targets of the `api` and `web` images. A build failure fails the pipeline. *Verified by:* the build log.
+- **AC-14:** An **E2E** stage runs `e2e.sh` against the compose stack and always tears it down, even if the build fails or is aborted. Two builds running at the same time don't collide. Either each build uses its own compose project name and its own ports, or e2e stages are serialised with a lock. A fresh agent installs Playwright's browsers itself. *Verified by:* two PR builds triggered together, both green; `docker ps -a` and `docker volume ls` show nothing left behind.
+- **AC-15:** Every run produces test and coverage reports:
+  - **JUnit XML** from pytest, Vitest and Playwright, published with the JUnit plugin;
+  - **coverage** from pytest (`coverage.xml`) and Vitest (Cobertura or LCOV), published with the Coverage plugin.
+
+  A test failure makes the build and the `Jenkins` check fail. Coverage is **reported, not enforced**, in this spec. *Verified by:* a build page showing the test trend and coverage, and a deliberately failing test turning the check red.
+- **AC-16:** A failure is easy to diagnose:
+  - each stage has a timeout;
+  - log lines have timestamps;
+  - the workspace is cleaned after each build;
+  - a failed e2e run keeps the Playwright report and traces as build artefacts;
+  - the failing stage is named in the check run summary.
+
+  *Verified by:* a throwaway PR with a lint error showing a red `Jenkins` check that names the failing stage. Fixing the error turns it green.
+
+### Merge gate
+
+- **AC-17:** A repository **ruleset** on `dev` and `main` requires the `Jenkins` check. Its only bypass actor is the **Repository admin** role, in *pull requests only* mode. *Verified by:* `gh api repos/…/rulesets` showing the rule, and a PR with a red check that can't be merged without the bypass. **This depends on a founder decision:** rulesets need the repository to be public, or GitHub Pro (the API returns 403 on a private repository on the free plan). Until then, this AC stays open and the check is advisory.
+- **AC-18:** The **CI bypass** procedure from ADR-0002 is written down for daily use in `docs/runbooks/ci.md`:
+  - when a bypass is allowed;
+  - that all three gates must pass locally at the PR head SHA;
+  - the **CI bypass** section the PR must contain;
+  - the target-branch freeze;
+  - that the PR fixing a red post-bypass build is the **one exception to the freeze**, and may merge with a green `Jenkins` check. ADR-0002 doesn't say this explicitly.
+
+  A `.github/pull_request_template.md` has sections for the spec and ACs, and an optional CI bypass section. *Verified by:* review.
+
+### Documentation
+
+- **AC-19:**
+  - The README gets a **CI** section covering: starting and stopping Jenkins, its URL, the GitHub App runbook, how to read a failed check, and the recovery steps (scan, redelivery, Build Now).
+  - CLAUDE.md §13 lists the Jenkins commands.
+  - `docs/ai-workflow.md` logs notable AI usage for this spec.
+
+  *Verified by:* following the README section on a clean checkout.
+- **AC-20:** The full pipeline (both gates, Images and E2E) runs green on a real PR into `dev`. The PR records the build duration, both warm and cold. The target for a warm build (Docker layer cache present) is **under 15 minutes**. The cold time is recorded, not enforced. *Verified by:* the PR and build links in `requirements.md` §Verification.
+
+## Non-functional requirements
+
+- **NFR-1:** No secrets in the repo. The pre-commit hooks, gitleaks included, pass on `--all-files`.
+- **NFR-2:** Everything is pinned: the Jenkins LTS tag, plugin versions, the agent base image and every stage image tag. Updates are deliberate PRs.
+- **NFR-3:** The same `ci/jenkins/` files run on the Windows dev machine (Docker Desktop) and on a Linux host, so spec 003 can move to EC2 without a redesign. Only host-specific values (the webhook URL, how secrets are delivered) differ, through environment variables.
+- **NFR-4:** No AWS resources and no paid services. smee.io is free.
+
+## Out of scope
+
+- Jenkins on EC2, its IAM role, HTTPS ingress and Secrets Manager delivery (spec 003).
+- CD: pushing to ECR, deploying to ECS, running migrations as an ECS task, smoke tests on the live URL (the deploy sprint). The `Jenkinsfile` only needs to leave room for these stages on `main`.
+- Building fork PRs, and notifications (email or Slack).
+- Coverage thresholds as a gate (they may come later, per spec).
+- A registry cache or prebuilt dependency image for cold builds (spec 003, with ECR). This spec relies on the host's Docker layer cache.
+
+## Open questions (for review)
+
+1. **When the repo goes public (AC-17).** Your decision. Making it public now unlocks the ruleset for free and lets AC-17 close in this sprint. Leaving it private keeps the check advisory until submission. Either way, the rest of the spec doesn't change.
+2. **E2E on every PR, or only on `dev` and `main`?** The proposal is every PR: about 2–3 minutes warm, and it catches integration breaks before merge.
+3. **One `Jenkins` check, or one per stage?** The proposal is a single required `Jenkins` check that names the failing stage in its summary (AC-8, AC-16). It's simpler to require in the ruleset.
+4. **Should `main` also run the full pipeline before CD exists?** The proposal is yes: the same CI as `dev`, so a release PR is checked too.
