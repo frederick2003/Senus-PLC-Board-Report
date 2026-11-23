@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Creates the local Jenkins secrets (spec 002 design §2, AC-5) in the git-ignored
+# ci/jenkins/secrets/ folder. Existing files are never overwritten, so it is safe to re-run.
+# T1 creates the admin password; T2 adds the agent SSH key pair. The GitHub App key and the
+# webhook secret are added by hand from docs/runbooks/jenkins-github-app.md (T3).
+set -euo pipefail
+
+# Every file and directory this script creates is private to its owner from the moment it
+# exists, so there is no window in which another local user could open a 0644 secret before a
+# chmod (CWE-377).
+umask 077
+
+# The Jenkins container runs as uid 1000 (jenkins/jenkins image). Compose file-based secrets
+# are bind mounts that keep host ownership and mode, so on a native Linux host (spec 003's EC2)
+# a 0600 file owned by another uid would be unreadable inside the container. There, the file is
+# handed to uid 1000 and stays 0600, so only that uid (and root) can read it. Docker Desktop on
+# Windows and macOS shares files without host ownership, so nothing is needed there.
+readonly CONTAINER_UID=1000
+
+own_for_container() {
+    local file="$1"
+    [[ "$(uname -s)" == "Linux" ]] || return 0
+    [[ "$(stat -c %u "${file}")" == "${CONTAINER_UID}" ]] && return 0
+    if [[ "$(id -u)" == "0" ]]; then
+        chown "${CONTAINER_UID}:${CONTAINER_UID}" "${file}"
+    else
+        echo "==> [init-secrets] Linux host: giving ${file##*/} to uid ${CONTAINER_UID} (needs sudo)"
+        sudo chown "${CONTAINER_UID}:${CONTAINER_UID}" "${file}"
+    fi
+}
+
+secrets_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/secrets"
+mkdir -p "${secrets_dir}"
+
+admin_password_file="${secrets_dir}/admin-password"
+if [[ -f "${admin_password_file}" ]]; then
+    echo "==> [init-secrets] admin-password exists, leaving it unchanged"
+else
+    # 32 random URL-safe characters, written without a trailing newline. umask 077 makes the
+    # file 0600 as it is created; the chmod only guards against a pre-existing looser umask.
+    head -c 48 /dev/urandom | base64 | tr -d '\n/+=' | head -c 32 > "${admin_password_file}"
+    chmod 600 "${admin_password_file}"
+    echo "==> [init-secrets] created admin-password (user: admin)"
+fi
+own_for_container "${admin_password_file}"
+
+echo "==> [init-secrets] done: ${secrets_dir}"
+if [[ "$(uname -s)" == "Linux" && "$(id -u)" != "${CONTAINER_UID}" ]]; then
+    echo "==> [init-secrets] read the admin password with: sudo cat ${admin_password_file}"
+else
+    echo "==> [init-secrets] read the admin password with: cat ${admin_password_file}"
+fi

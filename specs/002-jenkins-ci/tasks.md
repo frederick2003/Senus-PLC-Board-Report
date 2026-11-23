@@ -25,7 +25,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
 
 ## Track A: Jenkins as code
 
-- [ ] **T1: Controller image, pinned plugins, security.**
+- [x] **T1: Controller image, pinned plugins, security.** (SEN-30)
   - `ci/jenkins/controller/Dockerfile` on a pinned LTS JDK 21 tag.
   - `plugins.txt` resolved once and fully pinned.
   - `ci/scripts/check-plugin-pins.sh`.
@@ -36,6 +36,28 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - `up -d --build --wait` comes up healthy with no setup wizard;
   - anonymous `curl /api/json` → 401/403;
   - `check-plugin-pins.sh` passes, and fails on an unpinned line in a scratch copy.
+
+  _Evidence (23 Nov), Windows + Docker Desktop 28.4:_
+  - **Image and plugins.** `jenkins/jenkins:2.580.2-lts-jdk21` is the current `lts-jdk21`, the same image ID (`sha256:74401de6…`). The 16 top-level plugins resolve to **92** pinned plugins (`plugins.txt`). `check-plugin-pins.sh` → `all 92 plugins pinned`. A scratch copy with `git`, `foo:latest` and `bar:experimental` added fails on exactly those 3 lines, exit 1.
+  - **Startup.** `docker compose -f ci/jenkins/docker-compose.yml up -d --build --wait` → `Healthy`, and the log shows "Jenkins is fully up and running". No `secrets/initialAdminPassword` is created, so there is no setup wizard. After `down -v` (no volumes left) and `up` again → healthy in **36 s**.
+  - **Security (AC-4):**
+    - anonymous `/api/json` and `/computer/api/json` → **403**;
+    - wrong password → 401;
+    - `admin` with the secret → 200;
+    - `useSecurity: true`;
+    - the built-in node has `numExecutors: 0`, mode `EXCLUSIVE`;
+    - crumb issuer `DefaultCrumbIssuer`, and a POST without a crumb → 403.
+  - **Gates.** The pre-commit hooks pass on the changed files, and gitleaks passes on `--all-files`.
+  - **Deviations:**
+    - `init-secrets.sh` lands in T1 (admin password only). T2 adds the SSH key pair.
+    - JCasC rejected `crumbIssuer.standard.excludeClientIPFromCrumb`, because the option was removed in this LTS, so `crumbIssuer: "standard"` is used. This is good evidence that JCasC fails loudly on configuration it doesn't recognise.
+    - **New `.gitleaks.toml`** (design §2): gitleaks' `generic-api-key` rule flagged 31 plugin pins (`*-api:<version>`) as keys. The allowlist applies only to that rule, and only when the whole finding is exactly a `name:version` pin.
+      - A first attempt (path + regex, `condition = "AND"`) behaved like a path-only allowlist on v8.30 and **hid a real GitHub token** planted in `plugins.txt`, so it was dropped.
+      - Final check: the real `plugins.txt` → no leaks. Planted `ghp_…` and `xoxb-…` tokens in `plugins.txt` → caught (`github-pat`, `slack-bot-token`). A generic `client_secret` → caught, the same with and without the config.
+      - **Tightened after CodeRabbit review:** the `name:<digit>…` pattern also matched a generic secret like `token:` followed by a 32-character hex string. The allowlist now only matches the Jenkins plugin version shape, `<name>:<digits/dots/dashes>.v<hex/_>`. Re-checked: the real `plugins.txt` → no leaks. That `token:` line → caught, both in another file and inside `plugins.txt`, alongside `ghp_…` and `xoxb-…` (3 of 3).
+  - **CodeRabbit follow-ups:**
+    - **Pinned plugins on every start.** `jenkins_home` persists `plugins/`, and the image only copies a reference plugin when it is newer, so a persisted newer or removed plugin could outlive its pin. A new `controller/entrypoint.sh` clears `plugins/` before handing over to the image's own `tini` + `jenkins.sh`. Check: plant `zz-stale-plugin.jpi` in the volume and restart → the log shows "resetting …"; the file is gone; the controller is healthy; and `/pluginManager/api/json` shows **92 installed = 92 pinned, 0 version mismatches, 0 unpinned**. The compose comment on the volume is corrected.
+    - **`init-secrets.sh`.** It sets `umask 077` before creating anything, so the file is never briefly 0644 (CWE-377). On native Linux it hands secret files to uid 1000, the Jenkins container user, and keeps them 0600, since bind-mounted secrets keep host ownership. Checked in `debian:trixie-slim` as root with `umask 022`: `admin-password` is `600` owned `1000:1000`, `secrets/` is `700`, and a re-run leaves the file unchanged. A non-root Linux user is asked for `sudo`. Docker Desktop needs neither step.
 - [ ] **T2: SSH agent with Docker.**
   - `ci/jenkins/agent/Dockerfile`, `jenkins/ssh-agent` with the Docker CLI and compose plugin, pinned.
   - `entrypoint.sh` adds `jenkins` to the socket's group and writes `docker-gid`.

@@ -1,0 +1,44 @@
+# Local Jenkins for spec 002 (design §3, ADR-0002 §4): a separate compose project next to the
+# app stack. Configured entirely as code; see docs/runbooks/ci.md (T10) for day-to-day use.
+#
+#   bash ci/jenkins/init-secrets.sh          # once: creates the git-ignored secrets/ files
+#   docker compose -f ci/jenkins/docker-compose.yml up -d --build --wait
+#   docker compose -f ci/jenkins/docker-compose.yml down        # keeps build history
+#   docker compose -f ci/jenkins/docker-compose.yml down -v     # full reset (config is code)
+#
+# T1 scope: the controller. T2 adds the agent; T3 adds the smee relay.
+
+name: senus-ci
+
+services:
+  controller:
+    build: ./controller
+    image: senus-ci-controller:local
+    restart: unless-stopped
+    environment:
+      JENKINS_URL: http://127.0.0.1:${JENKINS_PORT:-8080}/
+    ports:
+      # Loopback only: Jenkins is never exposed on the network (AC-4).
+      - "127.0.0.1:${JENKINS_PORT:-8080}:8080"
+    volumes:
+      # Persists Jenkins state: build history, workspaces metadata and runtime files. It does NOT
+      # decide configuration or plugins: casc.yaml is read from the image on every start, and
+      # the entrypoint resets jenkins_home/plugins to the pinned set (AC-1, AC-3). `down -v`
+      # is a full reset that also deletes build history.
+      - jenkins_home:/var/jenkins_home
+    secrets:
+      - admin-password
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:8080/login"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+      start_interval: 3s
+
+volumes:
+  jenkins_home:
+
+secrets:
+  admin-password:
+    file: ./secrets/admin-password

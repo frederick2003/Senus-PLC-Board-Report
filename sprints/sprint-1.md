@@ -20,7 +20,7 @@ The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 c
 | C-1 | Document catalogue `data-catalog.yaml` | Chore | SEN-20 | Not started |
 | C-2 | Docs skeletons (`assumptions`, `validation`, `metrics`) | Chore | SEN-21 | In progress (`ai-workflow.md` done) |
 | C-4 | Request Bedrock model access (Claude + embeddings) and set an AWS billing alarm. Founder step, from the Sprint 0 retro | Chore | SEN-28 | Not started |
-| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | Requirements approved; design and tasks in review (T0–T11) |
+| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | Spec approved; T1 in review (1/12) |
 
 ## Stretch
 
@@ -55,6 +55,7 @@ Extraction, metrics, auth implementation, any AWS resources or deploys, except t
   - 2 executors plus an E2E lock.
 
   `design.md` and `tasks.md` drafted (12 tasks, T0–T11). **Capacity risk:** that is about Sprint 0's whole throughput, so it gets a mid-sprint check on Thu 26 Nov.
+- **Mon 23 Nov (later):** Spec 002 approved (PR #23) and the Linear issues created (T0 = SEN-29, T1–T11 = SEN-30 to SEN-40). T1 (SEN-30) is implemented: the controller is on Jenkins 2.580.2 LTS with 92 pinned plugins, JCasC security, 0 executors, and comes up from a clean start in 36 s. A narrow `.gitleaks.toml` handles plugin-pin false positives. The first allowlist attempt hid real secrets and was caught by a planted-token test.
 - **Tue 24 Nov:**
 - **Wed 25 Nov:**
 - **Thu 26 Nov:**

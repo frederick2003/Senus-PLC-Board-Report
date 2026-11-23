@@ -1,0 +1,22 @@
+# gitleaks configuration (pre-commit hook; spec 002 AC-5, NFR-1; T8 history audit).
+# Keeps every default rule. The only allowlist is deliberately narrow: see below.
+title = "Senus gitleaks config"
+
+[extend]
+useDefault = true
+
+# Jenkins plugin pins such as `workflow-api:1429.v7a_1b_efb_a_f7c5` are read as keys by the
+# default `generic-api-key` rule. This allowlist applies ONLY to that rule, and only when the
+# whole finding has the Jenkins plugin version shape `<name>:<digits/dots/dashes>.v<hex/_>`
+# (the "incrementals"-style versions; plain versions such as `1.30` are never flagged). A
+# generic credential such as `token:` followed by a 32-character hex string does not match the
+# shape, so it is still caught, in plugins.txt and everywhere else. Every specific rule
+# (github-pat, aws-access-token, slack-bot-token, …) still applies everywhere.
+# Do not loosen it, and do not reintroduce a `paths` + `condition = "AND"` allowlist: on gitleaks
+# v8.30 that behaved like path-only and hid a real GitHub token (spec 002 tasks.md, T1).
+# After any change, re-run the planted-secret check recorded in tasks.md (T1).
+[[allowlists]]
+description = "Jenkins plugin pins (name:<n>.v<hex>) are not generic API keys"
+targetRules = ["generic-api-key"]
+regexTarget = "match"
+regexes = ['''^[a-z][a-z0-9-]*:[0-9][0-9.-]*\.v[0-9a-f_]+$''']

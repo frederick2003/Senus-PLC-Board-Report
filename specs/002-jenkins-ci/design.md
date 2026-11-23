@@ -61,6 +61,8 @@ docs/runbooks/
   ci.md                              daily use: start/stop, failed checks, recovery, CI bypass (AC-18, AC-19)
 ```
 
+`.gitleaks.toml` (added in T1) keeps gitleaks' default rules and adds one allowlist. It applies only to the `generic-api-key` rule, and only to a finding that is exactly a plugin pin (`name:version`), because pins like `workflow-api:1429.v7a_…` look like keys. Specific rules (GitHub, AWS, Slack tokens…) still apply everywhere.
+
 `.gitignore` gains `ci/jenkins/secrets/*` (keeping a `README.md` in it), `ci/jenkins/.env`, `backend/test-results/` and `frontend/coverage/` (already ignored).
 
 ## 3. Containers (AC-1, AC-2, AC-4)
