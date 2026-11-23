@@ -32,7 +32,7 @@ The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 c
 
 ## Out of scope this sprint
 
-Extraction, metrics, auth implementation, any AWS resources or deploys.
+Extraction, metrics, auth implementation, any AWS resources or deploys, except the billing alarm in C-4.
 
 ## Risks
 
