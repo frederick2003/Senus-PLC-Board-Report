@@ -50,7 +50,8 @@ We run CI/CD on **Jenkins LTS**, and every part of it is defined in the repo.
    - **Signature check:** GitHub signs each delivery with an HMAC-SHA256 of the payload, keyed with the webhook secret (the `X-Hub-Signature-256` header). The secret itself is never sent. Jenkins recomputes the signature with its copy of the secret and rejects any delivery that doesn't match, so forged or altered events are dropped.
    - **Missed events:** GitHub does not retry a failed delivery. Events are lost while the local machine is off, while the EC2 instance is stopped, or if the relay drops one. The webhook is therefore the fast path, not the only path:
      - **Backstop:** the multibranch job also runs a periodic branch scan, every 1 hour (JCasC `periodicFolderTrigger`). The scan compares each branch and PR head with the last commit built, and builds anything new. A missed event is therefore recovered within an hour of Jenkins being up, including right after the EC2 instance starts.
-     - **Manual step:** when a PR's required `Jenkins` check run is missing or stuck at "Expected", the developer either clicks **Scan Multibranch Pipeline Now** on the job, or redelivers the event from the GitHub App's *Advanced → Recent deliveries* page. A failed delivery shows there with its error.
+     - **Manual step (head never built):** when a PR's required `Jenkins` check run is missing or stuck at "Expected", and Jenkins has no build for the PR's current head commit, the developer either clicks **Scan Multibranch Pipeline Now** on the job, or redelivers the event from the GitHub App's *Advanced → Recent deliveries* page. A failed delivery shows there with its error.
+     - **Manual step (build ran but posted no check):** if Jenkins already built the current head but the check run is missing (for example, posting it to GitHub failed), a rescan or redelivery won't help, because both skip a commit that has already been built. Instead, click **Build Now** on the PR's branch job. That rebuilds the same commit and posts its check run. Spec 002 confirms this behaviour on the pinned plugin versions.
 6. **Jenkins talks to GitHub as a GitHub App.** A private GitHub App, installed only on this repo, gives Jenkins short-lived tokens. It reports each build as a **check run** on the PR, and the PR gate requires that check. The App's private key and the webhook secret are the only credentials Jenkins stores:
    - **Locally:** JCasC reads them from git-ignored files or environment variables.
    - **On EC2:** they come from AWS Secrets Manager or SSM.
@@ -71,9 +72,16 @@ Spec 002 fixes the exact versions (Jenkins LTS, plugins, agent image) and the st
   - No AWS spend this sprint.
 - **Accepted risk: the Docker socket.** A build can control the host's Docker engine, so a malicious PR could reach the host. We accept this because the repo has a single owner, Jenkins only builds branches and PRs from this repo (not forks), and on EC2 the instance does nothing but CI. If the repo ever accepts outside contributors, revisit this decision: switch to rootless or Docker-in-Docker agents, or require approval before building fork PRs.
 - **Accepted risk: smee.io.** smee.io is a public relay. Anyone who knows the channel URL can read the webhook payloads, which hold repo metadata but no code or secrets. So the channel URL is treated as a secret (git-ignored env), and the webhook secret stops forged events. The relay goes away when Jenkins moves to EC2.
+- **Merge gate and the offline exception.** Spec 002 makes the `Jenkins` check run a **required status check** on `dev` and `main` (branch protection, with admins included). From then on, nothing merges without a green `Jenkins` check, with one exception:
+  - **When:** only while Jenkins runs on the developer's machine (until spec 003 moves it to EC2), and only when the controller can't be started at all. If Jenkins is just stopped, start it and let it build.
+  - **Who:** only the founder, as the repo admin, using GitHub's admin bypass. Agents never bypass the check and never merge with `--admin`.
+  - **Record:** the PR description gets a **CI bypass** section with the reason, the PR head SHA, and the result of `bash ci/scripts/backend-check.sh`, `frontend-check.sh` and `e2e.sh` run locally at that SHA (exit code and test counts). CodeRabbit comments must still be resolved.
+  - **Afterwards:** when Jenkins is back up, the hourly scan builds the merged commit on `dev`. If that build is red, a `Bug` issue is opened before anything else is merged.
+
+  The exception ends when Jenkins runs on EC2. Until spec 002 adds the required check, the local gate scripts are the gate, as they were in Sprint 0.
 - **Accepted risk: missed webhooks.** A commit pushed while Jenkins is down gets no build until the hourly scan or a manual rescan (point 5). It can't be merged unnoticed: the PR's required check stays at "Expected" and blocks the merge. The cost is up to an hour's delay, and a small amount of GitHub App API quota for the hourly scan, which is far under its limits.
 - **Harder:**
-  - While Jenkins runs locally, CI only works when the developer's machine is on. Sprint 1 PRs may be merged on a local green run, recorded in the PR.
+  - While Jenkins runs locally, CI only works when the developer's machine is on.
   - We have to keep the controller and plugins patched. Plugin versions are pinned and updated on purpose.
 - **Changes elsewhere:**
   - CLAUDE.md §11's credentials line changes from "GitHub token" to "GitHub App private key and webhook secret".
