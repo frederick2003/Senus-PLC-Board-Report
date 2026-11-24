@@ -6,8 +6,10 @@ Everything in this folder except this README is git-ignored, and must never be c
 | --- | --- | --- |
 | `admin-password` | `bash ci/jenkins/init-secrets.sh` | Password for the `admin` user |
 | `agent-ssh-key`, `agent-ssh-key.pub` | `init-secrets.sh` (T2) | Controller → agent SSH connection |
-| `github-app-key.pem` | `docs/runbooks/jenkins-github-app.md` (T3) | GitHub App private key (PKCS#8) |
-| `webhook-secret` | the same runbook (T3) | Checking GitHub webhook signatures |
+| `webhook-secret` | `init-secrets.sh` (T3), then pasted into the GitHub App | Checking GitHub webhook signatures (`X-Hub-Signature-256`) |
+| `github-app-key.pem` | by hand, `docs/runbooks/jenkins-github-app.md` step 5 | GitHub App private key, converted to PKCS#8 |
+
+The smee channel URL and the App ID are not files here: they go in the git-ignored `ci/jenkins/.env` (see `ci/jenkins/.env.example`). The smee URL is still treated as a secret (ADR-0002).
 
 To read the admin password:
 

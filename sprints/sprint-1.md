@@ -20,7 +20,7 @@ The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 c
 | C-1 | Document catalogue `data-catalog.yaml` | Chore | SEN-20 | Not started |
 | C-2 | Docs skeletons (`assumptions`, `validation`, `metrics`) | Chore | SEN-21 | In progress (`ai-workflow.md` done) |
 | C-4 | Request Bedrock model access (Claude + embeddings) and set an AWS billing alarm. Founder step, from the Sprint 0 retro | Chore | SEN-28 | Not started |
-| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | T1 merged (PR #24); T2 in review (2/12) |
+| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | T1–T2 merged (PRs #24, #25); T3, T5 and T0 in progress (2/12) |
 
 ## Stretch
 
@@ -57,7 +57,7 @@ Extraction, metrics, auth implementation, any AWS resources or deploys, except t
   `design.md` and `tasks.md` drafted (12 tasks, T0–T11). **Capacity risk:** that is about Sprint 0's whole throughput, so it gets a mid-sprint check on Thu 26 Nov.
 - **Mon 23 Nov (later):** Spec 002 approved (PR #23) and the Linear issues created (T0 = SEN-29, T1–T11 = SEN-30 to SEN-40). T1 (SEN-30) is implemented: the controller is on Jenkins 2.580.2 LTS with 92 pinned plugins, JCasC security, 0 executors, and comes up from a clean start in 36 s. A narrow `.gitleaks.toml` handles plugin-pin false positives. The first allowlist attempt hid real secrets and was caught by a planted-token test.
 - **Mon 23 Nov (later):** T1 merged (PR #24). Its review changed: the gitleaks allowlist (tightened), the plugin reset on start, and `init-secrets.sh` (umask and Linux ownership). GitGuardian flagged a plugin pin, a false positive. **The pre-commit hooks had not been installed in this clone**; they are now. T2 (SEN-31) is implemented: SSH agent with Docker. The smoke build **proved the `--volumes-from` workspace sharing** that design §11 flagged as the top risk. Two JCasC gotchas were found and recorded in design §4.
-- **Tue 24 Nov:**
+- **Tue 24 Nov:** T2 merged (PR #25) after two more CodeRabbit rounds. T3 (SEN-32) implemented, with T5 (SEN-33) and T0 (SEN-29) in parallel worktrees. T3 adds the webhook secret, a pinned smee relay image and the GitHub App runbook. The relay test found that smee-client 5 strips the target's trailing slash, which broke delivery to Jenkins; worked around and recorded in design §3. T3 waits on the founder creating the App.
 - **Wed 25 Nov:**
 - **Thu 26 Nov:**
 - **Fri 27 Nov:**

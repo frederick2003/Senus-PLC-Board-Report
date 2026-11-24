@@ -104,6 +104,14 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - gitleaks `--all-files` passes;
   - the founder completes the runbook with no missing step (recorded);
   - the App shows as installed on this repo only.
+
+  _Evidence so far (24 Nov), Windows + Docker Desktop 28.4. The founder step is still open:_
+  - **Secrets.** `init-secrets.sh` now also creates `webhook-secret`: 64 hex characters, written to a `mktemp` file and moved into place only when complete, and never overwritten. Two runs in a row: the second leaves all four files unchanged. On Linux as root with `umask 022`: `600 1000:1000`, 64 bytes, no temp file left. The App's private key is the only file added by hand. `ci/jenkins/.env.example` lists `SMEE_URL` and `GITHUB_APP_ID`. `.env` and `secrets/*` were already git-ignored in T1.
+  - **smee image.** There is no maintained official image (`ghcr.io/probot/smee-client` doesn't exist), so `ci/jenkins/smee/` builds one: `node:22.23.5-alpine` pinned by digest, and `smee-client` 5.0.0 (the current `latest`) locked by `package-lock.json` and installed with `npm ci`. It runs as `node` (uid 1000) and publishes no ports.
+  - **Without `SMEE_URL`:** `up -d --build --wait` brings all three services up. smee logs that the relay is idle and points to the runbook, so Jenkins still works before the App exists.
+  - **Relay test on a throwaway channel** (`SMEE_URL` passed through the environment, not `.env`): a POST with `X-GitHub-Event: ping` to the channel → smee `POST http://controller:8080/github-webhook/ - 200`, and the controller logged `PING webhook received`. Signature checking arrives in T4.
+  - **Deviation, recorded in design §3.** The first relay test failed with `Method POST required`. smee-client 5 strips the trailing `/` from `--target`, and Jenkins redirects `/github-webhook` to `/github-webhook/`, which turns the POST into a GET. The target is now `…/github-webhook/?`: the empty query keeps the slash.
+  - **Scope.** The App credential, the webhook-secret credential and `gitHubPluginConfig` stay in T4, so `up` works before the App exists.
 - [ ] **T4: Multibranch job and GitHub integration.**
   - `jobs/senus.groovy` via job-dsl: App credentials, branch and PR (head) discovery, no forks, `gitHubStatusChecks` named `Jenkins`, `gitHubNotificationsSkip`, `periodicFolderTrigger 1h`.
   - The webhook secret in `gitHubPluginConfig`.

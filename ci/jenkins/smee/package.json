@@ -1,0 +1,8 @@
+{
+  "name": "senus-ci-smee",
+  "private": true,
+  "description": "Pinned smee-client for the local Jenkins webhook relay (spec 002 design §3)",
+  "dependencies": {
+    "smee-client": "5.0.0"
+  }
+}
