@@ -36,6 +36,8 @@ __pycache__/
 .pytest_cache/
 .coverage
 htmlcov/
+# Gate reports (spec 002 design §7)
+backend/test-results/
 
 # Node / Next.js
 node_modules/
