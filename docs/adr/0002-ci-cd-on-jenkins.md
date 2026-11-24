@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | Accepted (23 Nov 2026) |
+| **Status** | Superseded in part by [ADR-0007](0007-recovery-from-a-red-post-bypass-build.md) |
 | **Date** | 23 Nov 2026 |
 | **Deciders** | Founder (with Claude Code drafting) |
 | **Linear** | SEN-19 |
