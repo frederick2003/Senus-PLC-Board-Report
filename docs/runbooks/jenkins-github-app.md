@@ -82,8 +82,8 @@ The App ID isn't a secret. `casc.yaml` uses it from T4.
 
 ## 5. Generate the private key and convert it to PKCS#8
 
-1. On the same page, under **Private keys**, click **Generate a private key**. The browser downloads `senus-ci-….private-key.pem`. GitHub issues it in PKCS#1 format (its first line names an *RSA* private key), and Jenkins needs PKCS#8 (spec 002 design §11).
-2. Convert it straight into the secrets folder. Use the downloaded file's real name:
+1. Open the App's settings (<https://github.com/settings/apps> → **Edit** next to the App), then the **Credentials** page in the left sidebar. Under **Key pairs**, click **Generate a private key**. The browser downloads `senus-ci-….private-key.pem`. GitHub issues it in PKCS#1 format (its first line names an *RSA* private key), and Jenkins needs PKCS#8 (spec 002 design §11).
+2. Convert it straight into the secrets folder. The download's name ends in `.private-key.pem`. If you type it out instead of using the `*` below, keep the `.pem`:
 
    ```bash
    ( umask 077; openssl pkcs8 -topk8 -nocrypt \
@@ -106,7 +106,9 @@ The App ID isn't a secret. `casc.yaml` uses it from T4.
 
 On a **native Linux** host (spec 003's EC2), also give the file to the Jenkins container user, as `init-secrets.sh` does for the other secrets: `sudo chown 1000:1000 ci/jenkins/secrets/github-app-key.pem && sudo chmod 600 ci/jenkins/secrets/github-app-key.pem`. Docker Desktop needs neither.
 
-If the key is ever exposed, generate a new one on the same page, delete the old one there, and repeat this step.
+> **Where the key is.** Private keys are on the App's **Credentials** page, under **Key pairs**, not on the **General** page. Older GitHub docs and the banner shown right after creating the App suggest otherwise. GitHub shows a key only once, as the download; if it is lost, generate another on the Credentials page and delete the old one there.
+
+If the key is ever exposed, generate a new one under **Credentials → Key pairs**, delete the old one there, and repeat this step.
 
 ## 6. Install the App on this repository only
 
