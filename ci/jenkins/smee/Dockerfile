@@ -9,6 +9,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/smee-entrypoint.sh
+COPY relay.mjs ./
 
 # The image's unprivileged `node` user (uid 1000); the relay needs no privileges.
 USER node

@@ -25,4 +25,6 @@ case "${SMEE_URL:-}" in
         ;;
 esac
 
-exec node /app/node_modules/smee-client/bin/smee.js --url "${SMEE_URL}" --target "${target}"
+# relay.mjs starts the client with a logger that redacts the channel URL (CWE-532).
+export SMEE_TARGET="${target}"
+exec node /app/relay.mjs

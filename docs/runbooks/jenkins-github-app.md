@@ -33,7 +33,7 @@ docker compose -f ci/jenkins/docker-compose.yml logs smee
 ```
 
 - `init-secrets.sh` creates `ci/jenkins/secrets/webhook-secret` (64 hex characters) if it doesn't exist, and leaves existing secrets unchanged.
-- The smee log must show `Connected to https://smee.io/…` and `Forwarding … to http://controller:8080/github-webhook/?`. If it says `relay idle`, `SMEE_URL` isn't set: fix `.env` and run `up -d smee` again.
+- The smee log must show `Connected to https://smee.io/<redacted>` and `Forwarding https://smee.io/<redacted> to http://controller:8080/github-webhook/?`. The relay never logs the channel URL itself; check it against `.env` if in doubt. If it says `relay idle`, `SMEE_URL` isn't set: fix `.env` and run `up -d smee` again.
 
 Start the relay **before** creating the App, so the ping GitHub sends on creation reaches Jenkins (step 6).
 
