@@ -30,6 +30,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - **CodeRabbit (PR #28), two findings, both fixed:**
     1. **A fix branch is cut from the frozen branch, not from `dev`.** Otherwise a fix for a red `main` would also release whatever has landed on `dev` since. When `main` was frozen, the fix is then brought back into `dev` by a normal PR. ADR-0007 decision 1 and CLAUDE.md §9 are updated.
     2. **"Superseded in part by" wasn't an allowed status under ADR-0001.** The founder chose a separate ADR: **ADR-0008 (SEN-41)** adds the status, and ADR-0001's status line becomes "Superseded in part by ADR-0008". `git diff origin/dev -- docs/adr/0001-*.md` shows one line changed, the status row.
+    3. **(Second review) Several partial superseders.** ADR-0008 now says the status line keeps a link to every superseding ADR, oldest first, including after a later ADR replaces the rest. Before, a second partial superseder would have replaced the first in the status line.
 
 ## Track A: Jenkins as code
 

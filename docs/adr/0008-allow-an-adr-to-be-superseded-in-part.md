@@ -29,10 +29,11 @@ We add a fifth status, **Superseded in part by ADR-NNNN**. The other ADR-0001 ru
 - Use it when a new ADR replaces some clauses of an accepted ADR and the rest stays in force.
 - The new ADR's **Supersedes** row names the old ADR and the clauses it replaces, e.g. "ADR-0002, in part: the freeze after a bypass".
 - The old ADR's status line becomes "Superseded in part by ADR-NNNN", with a link. As ADR-0001 requires, nothing else in it changes.
-- If a later ADR replaces the rest, the status becomes "Superseded by ADR-NNNN".
+- **The status line keeps a link to every superseding ADR, oldest first.** If another ADR later replaces more clauses, it is added rather than swapped in: "Superseded in part by ADR-0007, ADR-0012". If a later ADR replaces the rest, the status becomes "Superseded by ADR-0015 (earlier, in part: ADR-0007, ADR-0012)". A reader of the old ADR can then always find every ADR that changed it.
+- The README index shows the same status text.
 - Like any status change, it is made when the superseding ADR is accepted, in the same PR.
 
-The full list of statuses is now: **Proposed**, **Accepted**, **Deprecated**, **Superseded by ADR-NNNN** and **Superseded in part by ADR-NNNN**.
+The full list of statuses is now: **Proposed**, **Accepted**, **Deprecated**, **Superseded by ADR-NNNN** and **Superseded in part by ADR-NNNN**. Either "Superseded" status may name several ADRs, as above.
 
 ## Consequences
 
