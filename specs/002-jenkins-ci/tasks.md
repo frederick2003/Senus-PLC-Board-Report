@@ -132,7 +132,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - **Runbook gaps found by the founder, both corrected:**
     1. The private key is on the App's **Credentials** page under **Key pairs**, not under **Private keys** on **General**.
     2. The download ends in `.private-key.pem`. Typing the name without `.pem` fails, so step 5 now says so.
-- [ ] **T4: Multibranch job and GitHub integration.**
+- [x] **T4: Multibranch job and GitHub integration.** (SEN-35)
   - `jobs/senus.groovy` via job-dsl: App credentials, branch and PR (head) discovery, no forks, `gitHubStatusChecks` named `Jenkins`, `gitHubNotificationsSkip`, `periodicFolderTrigger 1h`.
   - The webhook secret in `gitHubPluginConfig`.
   - A placeholder `Jenkinsfile` that only echoes, replaced in T6.
@@ -144,6 +144,35 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - a forged `curl` delivery is rejected;
   - a PR shows the `Jenkins` check;
   - the job config has no fork trait.
+
+  _Evidence (25 Nov), Windows + Docker Desktop 28.4, PR #30:_
+  - **Clean `up` (AC-2).**
+    - `down -v` left 0 `senus-ci` volumes. `up -d --build --wait` brought the controller and agent up healthy in 114–123 s, and smee started; it has no healthcheck.
+    - `/api/json` lists one job, `senus`. Its first scan ran with no manual step: it connected as the App (`GitHub App senus-ci`), processed 19 branches, and finished `SUCCESS`.
+    - Anonymous `/api/json` gets 403, and `docker-agent` is online.
+    - Repeated on 3 clean starts.
+  - **Rebuild (AC-3).** Two further clean `down -v`/`up` cycles (B and C).
+    - The JCasC export (`POST /manage/configuration-as-code/export`, 260 lines) differs in exactly 3 lines: the encrypted values of the 3 secret credentials. That is expected, because `down -v` regenerates the instance key that encrypts them.
+    - The credential IDs (`agent-ssh`, `github-app`, `github-webhook-secret`), `hookSecretConfigs`, the location URL, security and the node are identical.
+    - The export doesn't include jobs, so `job/senus/config.xml` was compared too: byte-identical.
+  - **No fork trait (AC-10).** The traits in `config.xml` are exactly `BranchDiscoveryTrait`, `OriginPullRequestDiscoveryTrait` and `GitHubSCMSourceStatusChecksTrait`. "fork" appears 0 times.
+  - **Forged delivery (AC-7).** These were `curl` POSTs to `/github-webhook/` with a push payload for this repo:
+    - with a wrong `X-Hub-Signature-256` → **400**;
+    - with no signature → **400**.
+
+    After both, the queue was empty, the job had no SCM event (no `events.log`), and the scan log was unchanged. As a control, a ping signed with the real secret → **200**.
+  - **Push to build (AC-7).**
+    - Pushing `feat/002-multibranch` started branch build #1 **24 s** after the push finished. Its cause was "Push event to branch feat/002-multibranch", relayed by smee.
+    - Opening PR #30 started `PR-30` #1 ("Pull request #30 opened").
+    - Both runs of the placeholder `Jenkinsfile` passed, on `docker-agent`.
+  - **Check run (AC-8).**
+    - The PR head `8cb5239` has a `Jenkins` check run from `senus-ci-frederick2003`: started 17:47:56, completed 17:48:02, `success`. It links to `http://127.0.0.1:8080/job/senus/job/PR-30/1/display/redirect`.
+    - `gh pr checks 30` shows `Jenkins pass`. No commit status is posted.
+  - **Deviations, recorded in design §4 and §5:**
+    1. **`gitHubNotificationsSkip()` doesn't exist** on the pinned plugins. That trait comes from a plugin we don't install. JCasC failed start-up loudly with `MissingMethodException`. The github-checks trait's `skipNotifications(true)` does the same job.
+    2. **A job file under `ref/` hid the job on its first boot.** `jenkins.sh` had copied `ref/jobs/senus.groovy` into `jenkins_home/jobs/`. Because that folder existed, Jenkins listed it before JCasC ran, then dropped the job JCasC created. The job was on disk but missing until a restart. The job files now live at `/usr/share/jenkins/casc-jobs/`. An empty `jenkins_home` has no `jobs/` folder, so nothing is dropped; that was checked on 3 clean starts. Adding a job to an existing `jenkins_home` would hit the same drop, so the founder's `down -v` rule covers adding a job as well as removing or renaming one.
+    3. **`queue('senus')` was dropped.** JCasC runs before Jenkins loads its queue, so the entry is discarded ("Loading queue will discard previously scheduled items"). It isn't needed: job-dsl creating the job (a clean `up`) or updating it (a restart) starts a scan on its own. Both were seen.
+    4. **Each build leaves an extra `queued` check run.** checks-api publishes "queued" before the build exists, and github-checks then creates a new run when the build starts. So each commit has one run stuck at `queued`, beside the real one that goes in progress, then success. GitHub's latest-run view and `gh pr checks` both use the real one. T9 must confirm the ruleset does too. No setting turns it off: `skipProgressUpdates` still sends the queued status.
 
 ## Track B: reports (parallel with Track A)
 

@@ -121,3 +121,24 @@ How AI tools were used to build this project: what each was asked, what was kept
 - **Gotchas:**
   - The founder's runbook step exposed 2 UI gaps: the key is under Credentials → Key pairs, and the download ends in `.pem`.
   - When reviewing, list every review thread with its resolved state. Filtering comments by time missed one #28 comment for a round.
+
+### 25 Nov 2026: Spec 002 T4, the multibranch job (SEN-35)
+
+- **Asked:** plan T4, then implement it after the plan was approved.
+- **Agents:** Claude Code alone, in the main checkout. Plan mode came first, and the founder made the one open design choice: how removed jobs are handled.
+- **Kept, with evidence:**
+  - The job in job-dsl, with exactly three traits and no fork trait.
+  - Signature checking through `gitHubPluginConfig`, verified with a forged `curl` delivery (400) and a correctly signed control (200). The secret was read inside the command and never printed.
+  - The config is identical across rebuilds, verified by diffing the JCasC export and the job's `config.xml` over two clean `down -v`/`up` cycles.
+  - Push to build start in 24 s, and a green `Jenkins` check on PR #30.
+- **Changed during implementation:**
+  - The planned `gitHubNotificationsSkip()` trait doesn't exist on the pinned plugins. JCasC failed start-up, and the agent read the github-checks plugin's form to find `skipNotifications`.
+  - The plan's `queue('senus')` call was removed. Logs showed Jenkins discards the entry at start-up, and a scan happens anyway.
+- **Rejected:**
+  - An `init.groovy.d` hook that re-applied JCasC after start-up. It was written to fix the job vanishing on first boot. A clean test showed the real cause was a job file copied in from `ref/`, so moving the file fixed it, and the hook did nothing. It was deleted rather than kept as dead code.
+- **Human decisions:**
+  - Document `down -v` for job changes rather than add a seed job.
+  - The founder approved the commit, the push and the PR.
+- **Gotchas:**
+  - curl needs `-g` for Jenkins `tree=` queries, or the brackets are treated as a glob.
+  - The JCasC `viewExport` page needs a POST with a crumb. Use `POST /manage/configuration-as-code/export` instead.
