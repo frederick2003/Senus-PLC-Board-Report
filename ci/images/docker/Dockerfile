@@ -7,3 +7,10 @@ FROM docker:28.4.0-cli
 # uid 1000 (the agent's user) has no passwd entry and no writable HOME; the CLI keeps its
 # config (buildx state included) under HOME/.docker.
 ENV HOME=/tmp
+
+# No entrypoint. docker-workflow starts the container with `cat` and then checks, with
+# `docker top`, that `cat` is running. The image's docker-entrypoint.sh is still the running
+# process at that moment, so the check fails and the console shows a false "ERROR: The
+# container started but didn't run the expected command" (found in T6), although the stage
+# runs fine. The stage only runs `sh ci/scripts/build-images.sh`, which doesn't need it.
+ENTRYPOINT []
