@@ -32,7 +32,7 @@ ci/
   jenkins/
     docker-compose.yml               controller, agent, smee (§3)
     .env.example                     JENKINS_PORT, SMEE_URL, GITHUB_APP_ID, … (placeholders)
-    init-secrets.sh                  creates secrets/ with an admin password and an agent SSH key pair
+    init-secrets.sh                  creates secrets/ with an admin password, an agent SSH key pair and the webhook secret
     secrets/                         git-ignored: admin-password, agent-ssh-key, github-app-key.pem, webhook-secret
     controller/
       Dockerfile                     FROM jenkins/jenkins:<LTS>-jdk21, plugins installed at build time
@@ -42,6 +42,11 @@ ci/
     agent/
       Dockerfile                     FROM jenkins/ssh-agent:<tag>, plus the Docker CLI and compose plugin
       entrypoint.sh                  adds jenkins to the Docker socket's group, then starts sshd
+    smee/
+      Dockerfile                     FROM node:<pinned>-alpine, smee-client from package-lock.json (T3)
+      relay.mjs                      starts the client with a logger that redacts the channel URL
+      package.json, package-lock.json
+      entrypoint.sh                  relays SMEE_URL to the controller, or idles while it is unset
   images/
     backend/Dockerfile               python:3.12.16-slim-trixie + uv 0.13.7
     frontend/Dockerfile              node:24.22.3-trixie-slim + corepack pnpm
@@ -71,7 +76,7 @@ docs/runbooks/
 | --- | --- | --- |
 | `controller` | `ci/jenkins/controller/Dockerfile` | `JAVA_OPTS=-Djenkins.install.runSetupWizard=false`. `CASC_JENKINS_CONFIG=/var/jenkins_home/casc.yaml` (copied into the image). Docker secrets are mounted at `/run/secrets`, which JCasC reads by default. Port `127.0.0.1:${JENKINS_PORT:-8080}:8080`. The `jenkins_home` volume holds build history only, never configuration. Healthcheck: `curl -fsS http://localhost:8080/login`. |
 | `agent` | `ci/jenkins/agent/Dockerfile` | `jenkins/ssh-agent` with the Docker CLI and compose plugin from Docker's apt repo, pinned. `JENKINS_AGENT_SSH_PUBKEY` from `secrets/agent-ssh-key.pub`. Mounts `/var/run/docker.sock` and the **named volume** `agent_work` at `/home/jenkins/agent`. No published ports. |
-| `smee` | `ghcr.io/probot/smee-client` (or an equivalent, pinned by digest) | `--url ${SMEE_URL} --target http://controller:8080/github-webhook/`. It relays requests unchanged, headers included, so GitHub's signature reaches Jenkins intact. |
+| `smee` | `senus-ci-smee:local`, built from `ci/jenkins/smee/` (T3): `node:22.23.5-alpine` pinned by digest, and `smee-client` 5.0.0 with its dependencies locked by `package-lock.json`. There is no maintained official image. | It relays `${SMEE_URL}` to `http://controller:8080/github-webhook/?`. It relays requests unchanged, headers included, so GitHub's signature reaches Jenkins intact. **The target ends in `/?` on purpose:** smee-client 5 strips a trailing `/`, and Jenkins redirects `/github-webhook` to `/github-webhook/`, which turns the POST into a GET that the GitHub plugin rejects (found in T3). While `SMEE_URL` is unset, the relay logs a warning and idles, so Jenkins still starts before the App exists. It runs as the unprivileged `node` user and publishes no ports. The client is started by `relay.mjs` rather than its CLI, with a logger that redacts any smee channel URL, because the stock client logs the URL it connects to (CWE-532, CodeRabbit on PR #26). |
 
 **Why an SSH agent.** An inbound (JNLP or WebSocket) agent needs a secret that Jenkins derives from the controller's identity key. That key changes on every clean rebuild, so the agent would have to fetch the secret through the API at startup. With an SSH agent, the controller connects using a key pair from `secrets/` that JCasC registers as a credential. A rebuild then needs no handshake, which is what AC-3 requires. The connection stays inside the compose network, so nothing is exposed. AC-4 originally said the agent connects over WebSocket. It now says SSH, and the change is recorded as decision 8 in `requirements.md`.
 

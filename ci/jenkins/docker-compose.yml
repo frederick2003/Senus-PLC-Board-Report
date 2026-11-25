@@ -6,7 +6,8 @@
 #   docker compose -f ci/jenkins/docker-compose.yml down        # keeps build history
 #   docker compose -f ci/jenkins/docker-compose.yml down -v     # full reset (config is code)
 #
-# T1: the controller. T2: the SSH build agent. T3 adds the smee relay.
+# T1: the controller. T2: the SSH build agent. T3: the smee webhook relay, which reads SMEE_URL
+# from the git-ignored ci/jenkins/.env (copy .env.example; docs/runbooks/jenkins-github-app.md).
 
 name: senus-ci
 
@@ -60,6 +61,19 @@ services:
       retries: 5
       start_period: 30s
       start_interval: 2s
+
+  smee:
+    build: ./smee
+    image: senus-ci-smee:local
+    restart: unless-stopped
+    # Relays GitHub deliveries from the smee.io channel to the controller (design §3). It only
+    # makes outbound connections, so nothing is published. Idles with a warning while SMEE_URL
+    # is unset, so Jenkins still starts before the GitHub App exists.
+    environment:
+      SMEE_URL: ${SMEE_URL:-}
+    depends_on:
+      controller:
+        condition: service_healthy
 
 volumes:
   jenkins_home:

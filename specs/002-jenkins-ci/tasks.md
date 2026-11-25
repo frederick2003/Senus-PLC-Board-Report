@@ -89,7 +89,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
     2. job-dsl **does not delete** a job that is removed from `casc.yaml`. It stayed in `jenkins_home` until `down -v`. T4 must handle this for AC-3's rebuild check.
   - **CodeRabbit follow-up: recovering a half-made key pair.** `ssh-keygen` writes the private key first, so an interrupted run could leave no `.pub`. The script then skipped generation, and compose couldn't supply the agent's secret. Now a missing `.pub` is rebuilt from the private key (`ssh-keygen -y`, with `sudo` if a non-root Linux user can't read the uid-1000 file). Checked: a complete pair is left unchanged; on Windows, deleting the `.pub` rebuilds the same key; on Linux as root, the rebuilt key matches, both files are `600 1000:1000`, and the agent reconnects with the rebuilt key after `--force-recreate`.
   - **Second CodeRabbit follow-up: the rebuild is atomic.** It now writes to a `mktemp` file in `secrets/` and moves it into place only if `ssh-keygen -y` succeeds and the output is non-empty. An empty `.pub` counts as missing. Checked: an empty `.pub` is rebuilt to the same key. On Linux as a non-root user with `sudo` unavailable, the rebuild fails with exit 1 and "re-run to retry", leaving **no `.pub` and no temp file**. A retry as root then rebuilds it (`600 1000:1000`).
-- [ ] **T3: Secrets, smee and the GitHub App runbook.**
+- [x] **T3: Secrets, smee and the GitHub App runbook.** (SEN-32)
   - `ci/jenkins/secrets/` git-ignored (with a README), and `ci/jenkins/.env.example`.
   - The `smee` service, pinned.
   - `docs/runbooks/jenkins-github-app.md`, covering:
@@ -104,6 +104,24 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - gitleaks `--all-files` passes;
   - the founder completes the runbook with no missing step (recorded);
   - the App shows as installed on this repo only.
+
+  _Evidence (24 Nov), Windows + Docker Desktop 28.4:_
+  - **Secrets.** `init-secrets.sh` now also creates `webhook-secret`: 64 hex characters, written to a `mktemp` file and moved into place only when complete, and never overwritten. Two runs in a row: the second leaves all four files unchanged. On Linux as root with `umask 022`: `600 1000:1000`, 64 bytes, no temp file left. The App's private key is the only file added by hand. `ci/jenkins/.env.example` lists `SMEE_URL` and `GITHUB_APP_ID`. `.env` and `secrets/*` were already git-ignored in T1.
+  - **smee image.** There is no maintained official image (`ghcr.io/probot/smee-client` doesn't exist), so `ci/jenkins/smee/` builds one: `node:22.23.5-alpine` pinned by digest, and `smee-client` 5.0.0 (the current `latest`) locked by `package-lock.json` and installed with `npm ci`. It runs as `node` (uid 1000) and publishes no ports.
+  - **Without `SMEE_URL`:** `up -d --build --wait` brings all three services up. smee logs that the relay is idle and points to the runbook, so Jenkins still works before the App exists.
+  - **Relay test on a throwaway channel** (`SMEE_URL` passed through the environment, not `.env`): a POST with `X-GitHub-Event: ping` to the channel → smee `POST http://controller:8080/github-webhook/ - 200`, and the controller logged `PING webhook received`. Signature checking arrives in T4.
+  - **Deviation, recorded in design §3.** The first relay test failed with `Method POST required`. smee-client 5 strips the trailing `/` from `--target`, and Jenkins redirects `/github-webhook` to `/github-webhook/`, which turns the POST into a GET. The target is now `…/github-webhook/?`: the empty query keeps the slash.
+  - **The channel URL is never logged (CodeRabbit, PR #26).** The stock client prints the full URL on connect, and ADR-0002 treats it as a secret. `relay.mjs` starts the client with a logger that replaces any `https://smee.io/…` with `https://smee.io/<redacted>`, in errors too. Checked on the real channel: `Connected` and `Forwarding` are redacted, a test delivery still posts `- 200`, and the channel ID appears 0 times in `logs smee`.
+  - **Scope.** The App credential, the webhook-secret credential and `gitHubPluginConfig` stay in T4, so `up` works before the App exists.
+  - **Founder step done (AC-6).** The founder followed the runbook start to finish: App `senus-ci-frederick2003` created, key converted (`openssl pkey` → `key OK`, PKCS#8 header), download deleted, App installed, the pings delivered, and `.env` and `secrets/` ignored (`git status` shows nothing untracked).
+  - **Checked as the App.** A JWT signed with `github-app-key.pem` for `GITHUB_APP_ID` authenticated to `GET /app`, which proves the key matches the App:
+    - permissions are exactly `checks: write`, `contents: read`, `metadata: read` and `pull_requests: read`;
+    - events are `push` and `pull_request`;
+    - there is one installation (user `frederick2003`, `repository_selection: selected`), whose installation token lists exactly 1 repo, `frederick2003/Senus-PLC-Board-Report`. The token was revoked afterwards.
+  - **Relay with the real channel:** smee `Connected`, and two `POST http://controller:8080/github-webhook/ - 200` for the App's pings.
+  - **Runbook gaps found by the founder, both corrected:**
+    1. The private key is on the App's **Credentials** page under **Key pairs**, not under **Private keys** on **General**.
+    2. The download ends in `.private-key.pem`. Typing the name without `.pem` fails, so step 5 now says so.
 - [ ] **T4: Multibranch job and GitHub integration.**
   - `jobs/senus.groovy` via job-dsl: App credentials, branch and PR (head) discovery, no forks, `gitHubStatusChecks` named `Jenkins`, `gitHubNotificationsSkip`, `periodicFolderTrigger 1h`.
   - The webhook secret in `gitHubPluginConfig`.

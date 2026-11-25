@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Creates the local Jenkins secrets (spec 002 design §2, AC-5) in the git-ignored
 # ci/jenkins/secrets/ folder. Existing files are never overwritten, so it is safe to re-run.
-# T1 creates the admin password; T2 adds the agent SSH key pair. The GitHub App key and the
-# webhook secret are added by hand from docs/runbooks/jenkins-github-app.md (T3).
+# It creates the admin password (T1), the agent SSH key pair (T2) and the webhook secret (T3).
+# Only the GitHub App's private key is added by hand, from docs/runbooks/jenkins-github-app.md.
 set -euo pipefail
 
 # Every file and directory this script creates is private to its owner from the moment it
@@ -84,6 +84,29 @@ else
 fi
 own_for_container "${agent_key_file}"
 own_for_container "${agent_pub_file}"
+
+# Webhook secret (T3): GitHub signs every delivery with it (X-Hub-Signature-256) and Jenkins
+# drops any delivery that doesn't match (AC-7). It is generated here and pasted into the GitHub
+# App's settings (docs/runbooks/jenkins-github-app.md), not the other way round.
+webhook_secret_file="${secrets_dir}/webhook-secret"
+if [[ -s "${webhook_secret_file}" ]]; then
+    echo "==> [init-secrets] webhook-secret exists, leaving it unchanged"
+else
+    # 64 hex characters (256 bits), no trailing newline. Written to a temporary file and moved
+    # into place only when complete, so an interrupted run never leaves a short secret.
+    secret_tmp="$(mktemp "${secrets_dir}/.webhook-secret.XXXXXX")"
+    trap 'rm -f "${secret_tmp}"' EXIT
+    head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "${secret_tmp}"
+    if [[ "$(wc -c < "${secret_tmp}")" -ne 64 ]]; then
+        echo "==> [init-secrets] could not generate webhook-secret; nothing changed, re-run to retry" >&2
+        exit 1
+    fi
+    chmod 600 "${secret_tmp}"
+    mv -f "${secret_tmp}" "${webhook_secret_file}"
+    trap - EXIT
+    echo "==> [init-secrets] created webhook-secret (paste it into the GitHub App, runbook step 3)"
+fi
+own_for_container "${webhook_secret_file}"
 
 echo "==> [init-secrets] done: ${secrets_dir}"
 if [[ "$(uname -s)" == "Linux" && "$(id -u)" != "${CONTAINER_UID}" ]]; then
