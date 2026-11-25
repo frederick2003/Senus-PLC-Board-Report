@@ -99,3 +99,25 @@ How AI tools were used to build this project: what each was asked, what was kept
 - **Follow-on changes:**
   - The CLAUDE.md §8 roadmap shifted one sprint and gained a Dates column, so submission moves to the week of 4 Jan 2027.
   - The retro's "request Bedrock access now" became a tracked Sprint 1 chore, C-4 (SEN-28). It was renamed from C-3 to avoid a clash with Sprint 0's C-3.
+
+### 24–25 Nov 2026: Spec 002 T3, T5 and T0 in parallel (SEN-32, SEN-33, SEN-29, SEN-41)
+
+- **Asked:** after T2 merged, run T3 (the smee relay and the GitHub App runbook, ending in the founder's browser step) with T5 (reports) and T0 (ADR-0007) alongside it.
+- **Agents:** Claude Code ran T3 in the main checkout. Two background sub-agents ran T5 and T0, each in its own git worktree, and committed locally. The founder approved the push and opened the PRs.
+- **Kept, with evidence:**
+  - The smee relay is built from a pinned image, because no official one exists.
+  - The relay's real test caught smee-client 5 stripping the target's trailing slash, which broke delivery to Jenkins. The fix is the `/?` target.
+  - The GitHub App was verified by authenticating as the App, not only by the founder looking in the UI.
+- **Changed after review (CodeRabbit):**
+  - The channel URL is redacted from the relay's logs (#26).
+  - ADR-0007: fix branches start from the frozen branch, and a back-port waits while `dev` is frozen (#28).
+  - New ADR-0008 for the partial-supersession status, and it keeps every superseder's link (#28).
+- **Rejected:**
+  - CodeRabbit's lockfile finding on #27. The lockfile was already updated; CodeRabbit's path filter hid it. Shown with `pnpm install --frozen-lockfile`.
+- **Human decisions:**
+  - ADR-0008 as a separate ADR, rather than relabelling ADR-0002 or folding the status into ADR-0007.
+  - The founder accepted ADR-0007 and ADR-0008.
+  - The founder asked the agent to merge #26 → #27 → #28. It merged normally: no `--admin` and no bypass.
+- **Gotchas:**
+  - The founder's runbook step exposed 2 UI gaps: the key is under Credentials → Key pairs, and the download ends in `.pem`.
+  - When reviewing, list every review thread with its resolved state. Filtering comments by time missed one #28 comment for a round.
