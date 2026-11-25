@@ -71,7 +71,9 @@ cleanup() {
         "${compose[@]}" logs --no-color --tail=100 || true
     fi
     # Leave the network first: `down` can't remove a network that still has this container on it.
-    if [[ "${attached}" == true ]]; then
+    # Skipped when the network is already gone (teardown mode after a normal run), so the log
+    # shows no misleading "network not found" error.
+    if [[ "${attached}" == true ]] && docker network inspect "${stack_network}" > /dev/null 2>&1; then
         echo
         echo "==> [e2e] teardown: docker network disconnect ${stack_network} ${HOSTNAME}"
         docker network disconnect "${stack_network}" "${HOSTNAME}" || true
