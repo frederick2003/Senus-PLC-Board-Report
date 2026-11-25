@@ -79,7 +79,8 @@ services:
     restart: unless-stopped
     # Relays GitHub deliveries from the smee.io channel to the controller (design §3). It only
     # makes outbound connections, so nothing is published. Idles with a warning while SMEE_URL
-    # is unset, so Jenkins still starts before the GitHub App exists.
+    # is unset; Jenkins then runs without webhooks, on the hourly scan and Scan Now only. (Since
+    # T4 the controller itself needs the GitHub App to start.)
     environment:
       SMEE_URL: ${SMEE_URL:-}
     depends_on:
