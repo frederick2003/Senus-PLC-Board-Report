@@ -27,7 +27,9 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - `docs/adr/0007-recovery-from-a-red-post-bypass-build.md`, status Proposed until the founder accepts it before merge (ADR-0001). It also records the edge cases: only fix PRs merge while frozen (a revert counts), a red head repeats the loop, Jenkins going down again keeps the freeze, and the founder records the recovery in the CI bypass section.
   - `git diff origin/dev -- docs/adr/0002-ci-cd-on-jenkins.md` → one line changed, the status row.
   - Index, CLAUDE.md §9 and AC-18's freeze bullet updated. `.coderabbit.yaml` doesn't repeat the bypass rule, so it is unchanged.
-  - CodeRabbit: pending on the PR.
+  - **CodeRabbit (PR #28), two findings, both fixed:**
+    1. **A fix branch is cut from the frozen branch, not from `dev`.** Otherwise a fix for a red `main` would also release whatever has landed on `dev` since. When `main` was frozen, the fix is then brought back into `dev` by a normal PR. ADR-0007 decision 1 and CLAUDE.md §9 are updated.
+    2. **"Superseded in part by" wasn't an allowed status under ADR-0001.** The founder chose a separate ADR: **ADR-0008 (SEN-41)** adds the status, and ADR-0001's status line becomes "Superseded in part by ADR-0008". `git diff origin/dev -- docs/adr/0001-*.md` shows one line changed, the status row.
 
 ## Track A: Jenkins as code
 

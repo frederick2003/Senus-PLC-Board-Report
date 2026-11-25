@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | Accepted (23 Nov 2026) |
+| **Status** | Superseded in part by [ADR-0008](0008-allow-an-adr-to-be-superseded-in-part.md) |
 | **Date** | 23 Nov 2026 |
 | **Deciders** | Founder (with Claude Code drafting) |
 | **Linear** | SEN-18 |

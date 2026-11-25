@@ -27,6 +27,8 @@ That deadlocks. The fix has to merge into the frozen branch, and the freeze forb
 We will recover from a red post-bypass build with a **fix PR** that merges only with a green `Jenkins` check. The freeze stays in force for everything else.
 
 1. **Only fix PRs may merge while the branch is frozen.** A fix PR is linked to the `Bug` issue for the red build. It may change code, or revert the bypassed PR. No other PR merges into the frozen branch.
+   - **A fix branch is cut from the frozen branch itself**, not from `dev` as other branches are (CLAUDE.md §9). So when `main` is frozen after a release, the fix starts from `main` and carries nothing that has since landed on `dev`.
+   - When the frozen branch is `main`, the fix is then brought back into `dev` through a normal PR, so the two don't diverge. `dev` isn't frozen, so that PR follows the usual rules.
 2. **A fix PR merges only with a green `Jenkins` check, never by bypass.** This holds even if Jenkins goes down again; the branch then stays frozen until Jenkins is restored.
 3. **The freeze lifts when Jenkins builds the resulting head of the target branch green.** After the fix PR merges, the hourly scan or **Build Now** on the branch job builds the new head, as ADR-0002 describes.
 4. **If that head is red too, repeat** with another fix PR under the same rules, until a head builds green.
