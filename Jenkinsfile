@@ -57,7 +57,7 @@ pipeline {
                         TESTCONTAINERS_HOST_OVERRIDE = 'host.docker.internal'
                     }
                     steps {
-                        timeout(time: 15, unit: 'MINUTES') {
+                        timeout(time: 20, unit: 'SECONDS') {
                             sh 'bash ci/scripts/backend-check.sh'
                         }
                     }
