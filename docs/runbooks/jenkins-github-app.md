@@ -139,6 +139,6 @@ Jenkins checks every delivery against the webhook secret and rejects one that do
 ## 8. Later changes
 
 - **New smee channel:** update `SMEE_URL` in `.env`, run `docker compose -f ci/jenkins/docker-compose.yml up -d smee`, then change the App's **Webhook URL** (General page) to match.
-- **Adding, removing or renaming a Jenkins job** (`ci/jenkins/controller/jobs/`): run `docker compose -f ci/jenkins/docker-compose.yml down -v`, then `up -d --build --wait`. job-dsl never deletes a removed job, and a job added to an existing `jenkins_home` is dropped at start-up (spec 002 design §4). `down -v` also deletes build history.
+- **Adding, removing or renaming a Jenkins job** (`ci/jenkins/controller/jobs/`): run `docker compose -f ci/jenkins/docker-compose.yml down -v`, then `docker compose -f ci/jenkins/docker-compose.yml up -d --build --wait`. job-dsl never deletes a removed job, and a job added to an existing `jenkins_home` is dropped at start-up (spec 002 design §4). `down -v` also deletes build history.
 - **New webhook secret:** delete `ci/jenkins/secrets/webhook-secret`, rerun `init-secrets.sh`, paste the new value into the App's **Webhook secret**, and restart the controller.
 - **Moving to EC2 (spec 003):** the App stays the same. Its Webhook URL changes to the EC2 endpoint, and the relay is removed.
