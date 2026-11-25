@@ -11,7 +11,18 @@
 # - This container joins the stack's network and Playwright reaches `web` by service name.
 #   Its own ID comes from $HOSTNAME, which Docker sets to the container ID.
 # Unset, the script behaves exactly as before: project `senus`, Playwright on 127.0.0.1.
+#
+# `e2e.sh teardown` only removes the stack (disconnect, then `down -v`) and exits 0. The
+# Jenkinsfile runs it from the E2E stage's `post { always }`: an aborted or timed-out build kills
+# this script before its EXIT trap can run, which left the whole stack behind (found in T7).
+# With nothing to remove it is a no-op.
 set -euo pipefail
+
+mode="${1:-run}"
+if [[ "${mode}" != run && "${mode}" != teardown ]]; then
+    echo "usage: $0 [teardown]" >&2
+    exit 2
+fi
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${repo_root}"
@@ -74,6 +85,13 @@ cleanup() {
     exit "${exit_code}"
 }
 trap cleanup EXIT
+
+if [[ "${mode}" == teardown ]]; then
+    # The aborted run may have attached this container; `disconnect` is a no-op otherwise.
+    attached="${network_attach}"
+    echo "==> [e2e] teardown only"
+    exit 0
+fi
 
 run_step "stack" "${compose[@]}" up -d --build --wait
 

@@ -128,6 +128,10 @@ pipeline {
             }
             post {
                 always {
+                    // An abort or timeout kills e2e.sh before its own trap tears the stack down,
+                    // so tear it down again here, still inside the stage and under the lock.
+                    // After a normal run there is nothing left and this is a no-op.
+                    sh 'bash ci/scripts/e2e.sh teardown'
                     junit allowEmptyResults: true, skipPublishingChecks: true,
                         testResults: 'frontend/test-results/junit/e2e.xml'
                 }
