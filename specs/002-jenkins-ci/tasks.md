@@ -252,6 +252,18 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
     4. **The design's `skipNoSourceCode` doesn't exist on the pinned Coverage plugin.** `sourceCodeRetention: 'NEVER'` is used instead, plus `enabledForFailure: true`, without which a failed stage's coverage is skipped.
     5. **`cleanWs(deleteDirs: true, disableDeferredWipeout: true)`,** so the workspace is empty when the build ends, not later in the background.
     6. **Dependency caches on `agent_work`** (`UV_CACHE_DIR`, `npm_config_store_dir`), set in the `Jenkinsfile`. Pruning them goes into `ci.md` (T10).
+  - **`/code-review` follow-ups (7 nits, no bugs):**
+    - **Fixed:**
+      - A missing `docker-gid` now reaches Prepare's explanatory error.
+      - uv keeps its hardlink mode, because the cache and the venv share `agent_work`.
+      - Design §6.1 uses `dockerArgs`.
+      - The script no longer points to a runbook that doesn't exist yet.
+    - **Documented in comments:**
+      - Every `docker` agent must share the host's socket group.
+      - `:ci` tags are last-writer-wins and never run.
+      - `abortPrevious` must be revisited on `main` when CD stages arrive. AC-14 asks for it on every branch today.
+    - **Left as is:** the frontend image's `PNPM_VERSION` duplicates `packageManager`. A mismatch fails loudly at the first pnpm call, and reading the version from the repo would need the whole repo as the build context.
+    - **Check build (`PR-31` #4): `SUCCESS` in 2 min 34 s,** 37 and 14 tests, and the workspaces are empty. Build #3 ended `NOT_BUILT`, because #4's push aborted it: `abortPrevious` behaved as AC-14 describes.
   - **Process slip.** The two throwaway commits were made with `--no-verify`. The test file passes ruff in place, and CI's lint step passed on it before pytest ran. Neither commit was merged.
 - [ ] **T7: E2E stage.**
   - **Spike** design §6.3 first: network-attach from a stage container on Docker Desktop.
