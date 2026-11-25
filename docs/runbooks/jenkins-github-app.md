@@ -32,7 +32,7 @@ bash ci/jenkins/init-secrets.sh
 
 `init-secrets.sh` creates `ci/jenkins/secrets/webhook-secret` (64 hex characters) if it doesn't exist, and leaves existing secrets unchanged.
 
-Don't start the Jenkins stack yet. Since T4, Jenkins needs the App's ID and private key to start, and compose stops with an error that names this runbook while `GITHUB_APP_ID` is empty. The stack starts in step 7. The ping GitHub sends when the App is created reaches the smee channel while no relay is listening, and smee.io doesn't replay it later, so step 7 redelivers it.
+Don't start the Jenkins stack yet. Since T4, Jenkins needs the App's ID and private key to start: compose refuses to start without the key file, and the controller exits with a message naming this runbook while `GITHUB_APP_ID` is empty. The stack starts in step 7. The ping GitHub sends when the App is created reaches the smee channel while no relay is listening, and smee.io doesn't replay it later, so step 7 redelivers it.
 
 ## 3. Create the GitHub App
 
@@ -139,5 +139,6 @@ Jenkins checks every delivery against the webhook secret and rejects one that do
 ## 8. Later changes
 
 - **New smee channel:** update `SMEE_URL` in `.env`, run `docker compose -f ci/jenkins/docker-compose.yml up -d smee`, then change the App's **Webhook URL** (General page) to match.
+- **Adding, removing or renaming a Jenkins job** (`ci/jenkins/controller/jobs/`): run `docker compose -f ci/jenkins/docker-compose.yml down -v`, then `up -d --build --wait`. job-dsl never deletes a removed job, and a job added to an existing `jenkins_home` is dropped at start-up (spec 002 design §4). `down -v` also deletes build history.
 - **New webhook secret:** delete `ci/jenkins/secrets/webhook-secret`, rerun `init-secrets.sh`, paste the new value into the App's **Webhook secret**, and restart the controller.
 - **Moving to EC2 (spec 003):** the App stays the same. Its Webhook URL changes to the EC2 endpoint, and the relay is removed.
