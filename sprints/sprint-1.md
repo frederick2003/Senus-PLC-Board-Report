@@ -15,12 +15,14 @@ The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 c
 | --- | --- | --- | --- | --- |
 | ADR-0001 | Record architecture decisions (adopt ADRs) | ADR | SEN-18 | **Done** (PR #21) |
 | ADR-0002 | CI/CD on Jenkins | ADR | SEN-19 | **Done** (PR #22) |
+| ADR-0007 | Recovery from a red post-bypass build (002 T0) | ADR | SEN-29 | **Done** (PR #28) |
+| ADR-0008 | Allow an ADR to be superseded in part. Added from review | ADR | SEN-41 | **Done** (PR #28) |
 | ADR-0005 | Background jobs: SQS + worker vs in-process | ADR | SEN-24 | Not started |
 | ADR-0006 | Embedding model and vector store | ADR | SEN-25 | Not started |
 | C-1 | Document catalogue `data-catalog.yaml` | Chore | SEN-20 | Not started |
 | C-2 | Docs skeletons (`assumptions`, `validation`, `metrics`) | Chore | SEN-21 | In progress (`ai-workflow.md` done) |
 | C-4 | Request Bedrock model access (Claude + embeddings) and set an AWS billing alarm. Founder step, from the Sprint 0 retro | Chore | SEN-28 | Not started |
-| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | T1–T2 merged (PRs #24, #25); T3, T5 and T0 in progress (2/12) |
+| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | T0–T3 and T5 merged (PRs #24–#28) (5/12). Next: T4 (SEN-35) |
 
 ## Stretch
 
@@ -58,7 +60,14 @@ Extraction, metrics, auth implementation, any AWS resources or deploys, except t
 - **Mon 23 Nov (later):** Spec 002 approved (PR #23) and the Linear issues created (T0 = SEN-29, T1–T11 = SEN-30 to SEN-40). T1 (SEN-30) is implemented: the controller is on Jenkins 2.580.2 LTS with 92 pinned plugins, JCasC security, 0 executors, and comes up from a clean start in 36 s. A narrow `.gitleaks.toml` handles plugin-pin false positives. The first allowlist attempt hid real secrets and was caught by a planted-token test.
 - **Mon 23 Nov (later):** T1 merged (PR #24). Its review changed: the gitleaks allowlist (tightened), the plugin reset on start, and `init-secrets.sh` (umask and Linux ownership). GitGuardian flagged a plugin pin, a false positive. **The pre-commit hooks had not been installed in this clone**; they are now. T2 (SEN-31) is implemented: SSH agent with Docker. The smoke build **proved the `--volumes-from` workspace sharing** that design §11 flagged as the top risk. Two JCasC gotchas were found and recorded in design §4.
 - **Tue 24 Nov:** T2 merged (PR #25) after two more CodeRabbit rounds. T3 (SEN-32) implemented, with T5 (SEN-33) and T0 (SEN-29) in parallel worktrees. T3 adds the webhook secret, a pinned smee relay image and the GitHub App runbook. The relay test found that smee-client 5 strips the target's trailing slash, which broke delivery to Jenkins; worked around and recorded in design §3. T3 waits on the founder creating the App.
-- **Wed 25 Nov:**
+- **Wed 25 Nov:** The founder created and installed the GitHub App by following the runbook. It was checked by authenticating as the App: 4 permissions, 2 events and 1 repo. The runbook gained 2 fixes (the key is under Credentials → Key pairs, and the file ends in `.pem`).
+  - CodeRabbit reviews:
+    - #26: the smee channel URL was logged, so it is now redacted.
+    - #27: a false positive (CodeRabbit skips lockfiles).
+    - #28: 4 findings. Fix branches now start from the frozen branch. The back-port to a frozen `dev` waits. The "Superseded in part" status needed **ADR-0008** (SEN-41), and it keeps links to every superseder.
+  - The founder accepted ADR-0007 and ADR-0008.
+  - Merged in order: T3 (PR #26), T5 (PR #27), T0 with ADR-0008 (PR #28).
+  - Spec 002 is at 5/12, with T4 (SEN-35) next. Ahead of the Thu 26 Nov capacity check.
 - **Thu 26 Nov:**
 - **Fri 27 Nov:**
 - **Sat 28 Nov:**
