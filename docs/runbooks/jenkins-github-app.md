@@ -122,7 +122,7 @@ docker compose -f ci/jenkins/docker-compose.yml up -d --build --wait
 docker compose -f ci/jenkins/docker-compose.yml logs smee
 ```
 
-- The smee log must show `Connected to https://smee.io/<redacted>` and `Forwarding https://smee.io/<redacted> to http://controller:8080/github-webhook/?`. The relay never logs the channel URL itself; check it against `.env` if in doubt. If it says `relay idle`, `SMEE_URL` isn't set: fix `.env` and run `up -d smee` again.
+- The smee log must show `Connected to https://smee.io/<redacted>` and `Forwarding https://smee.io/<redacted> to http://controller:8080/github-webhook/?`. The relay never logs the channel URL itself; check it against `.env` if in doubt. If it says `relay idle`, `SMEE_URL` isn't set: fix `.env` and run `docker compose -f ci/jenkins/docker-compose.yml up -d smee` again.
 - Then, in the App's settings → **Advanced** → **Recent deliveries**, open the `ping` and click **Redeliver**, so it passes through the relay to Jenkins.
 
 Then check:

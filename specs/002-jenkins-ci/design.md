@@ -126,8 +126,7 @@ They are resolved once with `jenkins-plugin-cli --plugins <names> --list` agains
   - `gitHubBranchDiscovery(strategyId: 1)`: branches, excluding those that are also PRs;
   - `gitHubPullRequestDiscovery(strategyId: 2)`: the PR head revision, so the check run lands on the commit the developer pushed;
   - **no fork discovery trait,** so fork PRs are never discovered (AC-10);
-  - `gitHubStatusChecks { name('Jenkins'); skip(false); unstableBuildNeutral(false) }`, from github-checks, which publishes the single `Jenkins` check run (AC-8, decision 3);
-  - `gitHubNotificationsSkip()`, which turns off commit statuses so there is no duplicate status and no statuses permission (decision 7).
+  - `gitHubStatusChecks { name('Jenkins'); skip(false); unstableBuildNeutral(false); skipNotifications(true) }`, from github-checks, which publishes the single `Jenkins` check run (AC-8, decision 3). `skipNotifications(true)` turns off Branch Source's commit statuses, so there is no duplicate status and no statuses permission (decision 7). The planned separate `gitHubNotificationsSkip()` trait comes from a plugin we don't install, so it fails on the pinned set (found in T4).
 - **Triggers:** `periodicFolderTrigger { interval('1h') }`, the backstop for missed webhooks (AC-9).
 - **Orphaned items:** branch jobs for deleted branches and closed PRs are discarded after 7 days. Each branch keeps 20 builds, set by the `Jenkinsfile`'s `buildDiscarder` (the orphaned-item strategy counts branch jobs, not builds; corrected in T4).
 - **Build strategy:** the default, so a build is triggered when a branch or PR is first discovered or changes.
