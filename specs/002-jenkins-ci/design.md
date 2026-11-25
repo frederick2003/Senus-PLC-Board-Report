@@ -100,14 +100,18 @@ docs/runbooks/
 - **`unclassified`:**
   - `gitHubPluginConfig.hookSecretConfigs` → the credential `github-webhook-secret` (a `string` credential from `${webhook-secret}`). The GitHub plugin then checks `X-Hub-Signature-256` on every delivery and drops any that don't match (AC-7).
   - `lockableResourcesManager.declaredResources`: `e2e-stack` (AC-14).
-  - The location URL comes from `JENKINS_URL`, which is the local URL for now.
-- **`jobs`:** loads `jobs/senus.groovy` (job-dsl, §5).
+  - `location.url` is set from `JENKINS_URL`, which is the local URL for now. The check run's link to the build uses it (AC-8).
+- **`jobs`:** loads `jobs/senus.groovy` (job-dsl, §5), copied into the image at `/usr/share/jenkins/casc-jobs/`.
+
+**From T4, `up` needs the GitHub App.** The controller mounts `github-app-key.pem` and `webhook-secret`, and compose fails at once if `GITHUB_APP_ID` is unset, pointing to the runbook. Before T4, Jenkins started without them.
 
 Secret values come from Docker secrets (`/run/secrets/<name>`). Non-secret IDs come from `.env`. `casc.yaml` contains only `${…}` references (AC-5).
 
 **JCasC gotchas (found in T2):**
 - **Every `${…}` is substituted, including inside job-dsl scripts.** An inline pipeline in `casc.yaml` must escape its own Groovy interpolation as `^${…}`, or JCasC silently replaces it with an empty string. The real `Jenkinsfile` is read from the repo, not from `casc.yaml`, so it isn't affected.
-- **job-dsl doesn't delete jobs that are removed from `casc.yaml`.** They persist in `jenkins_home`. T4 must make the job set follow the config (AC-3), either by having the seed manage removals or by documenting `down -v` for job changes.
+- **job-dsl doesn't delete jobs that are removed from `casc.yaml`.** They persist in `jenkins_home`.
+- **JCasC runs before Jenkins loads jobs from disk (found in T4).** If `jenkins_home/jobs/` already exists at start-up, Jenkins lists it first, then drops any job it didn't load from it, including one JCasC has just created. The job is on disk but missing until the next restart. On an empty `jenkins_home` there is no `jobs/` folder and nothing is dropped. So job definitions live at `/usr/share/jenkins/casc-jobs/`, **never under `ref/`**: `jenkins.sh` copies `ref/` into `jenkins_home`, and a `ref/jobs/` would create the folder early. That is exactly what hid the job on T4's first boot.
+- **Decided in T4: adding, removing or renaming a job needs `down -v`.** Both gotchas above are covered, and the rule is documented in `docker-compose.yml`, `casc.yaml`, `senus.groovy` and `ci.md` (T10). A seed job with `removedJobAction: DELETE` was rejected: it adds a job, a build on every start, and job-dsl script security to manage, for a set of one job that rarely changes. AC-3's rebuild check already starts from `down -v`.
 
 **Plugins (`plugins.txt`).** The set: configuration-as-code, job-dsl, workflow-aggregator, pipeline-model-definition, github, github-branch-source, github-checks, checks-api, docker-workflow, ssh-slaves, lockable-resources, junit, coverage, timestamper, ws-cleanup, credentials-binding.
 
@@ -117,7 +121,7 @@ They are resolved once with `jenkins-plugin-cli --plugins <names> --list` agains
 
 `jobs/senus.groovy` defines a `multibranchPipelineJob('senus')` with these settings:
 
-- **Source:** `github` with `repoOwner: frederick2003`, `repository: Senus-PLC-Board-Report`, `credentialsId: github-app`.
+- **Source:** `github` with `repoOwner: frederick2003`, `repository: Senus-PLC-Board-Report`, `credentialsId: github-app`, and a fixed source `id('senus-github')`, so a rebuild recreates the same source and doesn't re-key its branches (AC-3).
 - **Traits:**
   - `gitHubBranchDiscovery(strategyId: 1)`: branches, excluding those that are also PRs;
   - `gitHubPullRequestDiscovery(strategyId: 2)`: the PR head revision, so the check run lands on the commit the developer pushed;
@@ -125,8 +129,9 @@ They are resolved once with `jenkins-plugin-cli --plugins <names> --list` agains
   - `gitHubStatusChecks { name('Jenkins'); skip(false); unstableBuildNeutral(false) }`, from github-checks, which publishes the single `Jenkins` check run (AC-8, decision 3);
   - `gitHubNotificationsSkip()`, which turns off commit statuses so there is no duplicate status and no statuses permission (decision 7).
 - **Triggers:** `periodicFolderTrigger { interval('1h') }`, the backstop for missed webhooks (AC-9).
-- **Orphaned items:** discard branches after 7 days, and keep 20 builds.
+- **Orphaned items:** branch jobs for deleted branches and closed PRs are discarded after 7 days. Each branch keeps 20 builds, set by the `Jenkinsfile`'s `buildDiscarder` (the orphaned-item strategy counts branch jobs, not builds; corrected in T4).
 - **Build strategy:** the default, so a build is triggered when a branch or PR is first discovered or changes.
+- **Scan on start:** every controller start scans the repo, because job-dsl creating the job (clean `up`) or updating it (restart) starts a scan. A clean `up` then has a scanned job (AC-2), and commits pushed while Jenkins was down are built without a manual step (AC-9). A `queue('senus')` call doesn't work here: JCasC runs before Jenkins loads its build queue, which discards the entry (found in T4).
 
 GitHub's `/github-webhook/` endpoint triggers an event-driven scan of just the affected branch or PR, so builds start within seconds of a push (AC-7).
 

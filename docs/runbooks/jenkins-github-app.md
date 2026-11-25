@@ -126,7 +126,13 @@ If the key is ever exposed, generate a new one under **Credentials → Key pairs
 
 If the ping in check 3 failed, the relay wasn't running when the App was created. Fix step 2, then click **Redeliver** on the ping.
 
-Until T4 lands, Jenkins receives the deliveries but has no job to build and doesn't yet check their signature. T4 adds the App credential, the webhook secret check and the multibranch job.
+## 7a. Start Jenkins with the App
+
+From T4, Jenkins needs the App to start: `GITHUB_APP_ID` in `ci/jenkins/.env`, and `github-app-key.pem` and `webhook-secret` in `ci/jenkins/secrets/`. Compose stops with an error that names this runbook if the App ID is missing.
+
+1. `docker compose -f ci/jenkins/docker-compose.yml up -d --build --wait`.
+2. Sign in at http://127.0.0.1:8080 as `admin`. The job **Senus PLC Board Report** exists and its **Scan Repository Log** ends with `Finished: SUCCESS`, listing the branches that have a `Jenkinsfile`.
+3. Every delivery is now checked against the webhook secret. If the App's *Recent deliveries* show 200s but nothing builds, check that the secret in the App matches `ci/jenkins/secrets/webhook-secret`.
 
 ## 8. Later changes
 

@@ -8,6 +8,10 @@
 #
 # T1: the controller. T2: the SSH build agent. T3: the smee webhook relay, which reads SMEE_URL
 # from the git-ignored ci/jenkins/.env (copy .env.example; docs/runbooks/jenkins-github-app.md).
+# T4: the GitHub App credential and the multibranch job. From T4, `up` needs the App to exist:
+# GITHUB_APP_ID in .env, and secrets/github-app-key.pem and secrets/webhook-secret (runbook).
+#
+# After adding, removing or renaming a job in controller/jobs/, run `down -v` (design §4).
 
 name: senus-ci
 
@@ -18,6 +22,8 @@ services:
     restart: unless-stopped
     environment:
       JENKINS_URL: http://127.0.0.1:${JENKINS_PORT:-8080}/
+      # Not secret; read by casc.yaml for the github-app credential. Fails fast when unset.
+      GITHUB_APP_ID: ${GITHUB_APP_ID:?set GITHUB_APP_ID in ci/jenkins/.env (docs/runbooks/jenkins-github-app.md)}
     ports:
       # Loopback only: Jenkins is never exposed on the network (AC-4).
       - "127.0.0.1:${JENKINS_PORT:-8080}:8080"
@@ -30,6 +36,8 @@ services:
     secrets:
       - admin-password
       - agent-ssh-key
+      - github-app-key.pem
+      - webhook-secret
     depends_on:
       agent:
         condition: service_healthy
@@ -86,3 +94,7 @@ secrets:
     file: ./secrets/agent-ssh-key
   agent-ssh-key.pub:
     file: ./secrets/agent-ssh-key.pub
+  github-app-key.pem:
+    file: ./secrets/github-app-key.pem
+  webhook-secret:
+    file: ./secrets/webhook-secret
