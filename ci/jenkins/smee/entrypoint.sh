@@ -1,8 +1,9 @@
 #!/bin/sh
 # Starts the smee relay (spec 002 design §3) if ci/jenkins/.env sets SMEE_URL.
-# Without it the relay stays idle instead of failing, so Jenkins still comes up before the
-# GitHub App exists (docs/runbooks/jenkins-github-app.md). Builds are then found only by the
-# periodic scan or Scan Now, never by webhook (design §9).
+# Without it the relay stays idle instead of failing, so the stack still comes up without a
+# smee channel (docs/runbooks/jenkins-github-app.md). Builds are then found only by the
+# periodic scan or Scan Now, never by webhook (design §9). Since T4 the controller needs the
+# GitHub App itself, so this no longer lets Jenkins start before the App exists.
 set -eu
 
 # The trailing "/?" is deliberate. smee-client 5 strips a trailing "/" from --target, and

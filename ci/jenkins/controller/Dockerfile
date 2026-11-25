@@ -14,6 +14,10 @@ RUN jenkins-plugin-cli --plugin-file /usr/share/jenkins/ref/plugins.txt --verbos
 # casc.yaml is read straight from the image path (CASC_JENKINS_CONFIG), so every start
 # applies the committed configuration, never a copy left in jenkins_home.
 COPY --chown=jenkins:jenkins casc.yaml /usr/share/jenkins/ref/casc.yaml
+# job-dsl definitions that casc.yaml loads (`jobs:`), read from the image on every start.
+# Never under ref/: jenkins.sh copies ref/ into jenkins_home, and a jenkins_home/jobs/ folder
+# that exists before start-up makes Jenkins drop the jobs JCasC creates (design §4, found in T4).
+COPY --chown=jenkins:jenkins jobs/ /usr/share/jenkins/casc-jobs/
 
 # Resets jenkins_home/plugins on every start, so a persisted newer or removed plugin can't
 # outlive its pin; then hands over to the image's own tini + jenkins.sh (see entrypoint.sh).

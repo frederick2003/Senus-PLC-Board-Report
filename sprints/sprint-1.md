@@ -22,7 +22,7 @@ The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 c
 | C-1 | Document catalogue `data-catalog.yaml` | Chore | SEN-20 | Not started |
 | C-2 | Docs skeletons (`assumptions`, `validation`, `metrics`) | Chore | SEN-21 | In progress (`ai-workflow.md` done) |
 | C-4 | Request Bedrock model access (Claude + embeddings) and set an AWS billing alarm. Founder step, from the Sprint 0 retro | Chore | SEN-28 | Not started |
-| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | T0–T3 and T5 merged (PRs #24–#28) (5/12). Next: T4 (SEN-35) |
+| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | T0–T3 and T5 merged (PRs #24–#28) (5/12). T4 (SEN-35) in review (PR #30) |
 
 ## Stretch
 
@@ -68,6 +68,14 @@ Extraction, metrics, auth implementation, any AWS resources or deploys, except t
   - The founder accepted ADR-0007 and ADR-0008.
   - Merged in order: T3 (PR #26), T5 (PR #27), T0 with ADR-0008 (PR #28).
   - Spec 002 is at 5/12, with T4 (SEN-35) next. Ahead of the Thu 26 Nov capacity check.
+- **Wed 25 Nov (later):** T4 (SEN-35) implemented and PR #30 opened.
+  - Jenkins now has the multibranch job. It connects as the GitHub App, verifies webhook signatures, and posts one `Jenkins` check run.
+  - Every T4 check passed: clean `up` with a scanned job; identical config across rebuilds; no fork trait; forged deliveries rejected with 400; push to build start in 24 s; a green `Jenkins` check on the PR.
+  - Gotchas recorded in design §4 and §5:
+    - a job file under `ref/` hid the job on first boot;
+    - `queue()` is lost at start-up;
+    - each build leaves an extra `queued` check run, which T9 must account for.
+  - The founder chose to document `down -v` for job changes rather than add a seed job.
 - **Thu 26 Nov:**
 - **Fri 27 Nov:**
 - **Sat 28 Nov:**

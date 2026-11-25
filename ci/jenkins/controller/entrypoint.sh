@@ -8,6 +8,14 @@
 # versions baked in from plugins.txt. Build history and other state in jenkins_home are kept.
 set -euo pipefail
 
+# The github-app credential in casc.yaml needs the App ID (T4). Checked here rather than in
+# docker-compose.yml, where a required variable would also break `down`, `logs` and `ps`.
+if [[ ! "${GITHUB_APP_ID:-}" =~ ^[0-9]+$ ]]; then
+    echo "==> [controller] GITHUB_APP_ID is empty or not numeric. Set it in ci/jenkins/.env:" >&2
+    echo "    see docs/runbooks/jenkins-github-app.md steps 4 and 7." >&2
+    exit 1
+fi
+
 plugins_dir="${JENKINS_HOME:?JENKINS_HOME is not set}/plugins"
 if [[ -d "${plugins_dir}" ]]; then
     echo "==> [controller] resetting ${plugins_dir} to the pinned plugin set"

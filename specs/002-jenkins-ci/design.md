@@ -76,7 +76,7 @@ docs/runbooks/
 | --- | --- | --- |
 | `controller` | `ci/jenkins/controller/Dockerfile` | `JAVA_OPTS=-Djenkins.install.runSetupWizard=false`. `CASC_JENKINS_CONFIG=/var/jenkins_home/casc.yaml` (copied into the image). Docker secrets are mounted at `/run/secrets`, which JCasC reads by default. Port `127.0.0.1:${JENKINS_PORT:-8080}:8080`. The `jenkins_home` volume holds build history only, never configuration. Healthcheck: `curl -fsS http://localhost:8080/login`. |
 | `agent` | `ci/jenkins/agent/Dockerfile` | `jenkins/ssh-agent` with the Docker CLI and compose plugin from Docker's apt repo, pinned. `JENKINS_AGENT_SSH_PUBKEY` from `secrets/agent-ssh-key.pub`. Mounts `/var/run/docker.sock` and the **named volume** `agent_work` at `/home/jenkins/agent`. No published ports. |
-| `smee` | `senus-ci-smee:local`, built from `ci/jenkins/smee/` (T3): `node:22.23.5-alpine` pinned by digest, and `smee-client` 5.0.0 with its dependencies locked by `package-lock.json`. There is no maintained official image. | It relays `${SMEE_URL}` to `http://controller:8080/github-webhook/?`. It relays requests unchanged, headers included, so GitHub's signature reaches Jenkins intact. **The target ends in `/?` on purpose:** smee-client 5 strips a trailing `/`, and Jenkins redirects `/github-webhook` to `/github-webhook/`, which turns the POST into a GET that the GitHub plugin rejects (found in T3). While `SMEE_URL` is unset, the relay logs a warning and idles, so Jenkins still starts before the App exists. It runs as the unprivileged `node` user and publishes no ports. The client is started by `relay.mjs` rather than its CLI, with a logger that redacts any smee channel URL, because the stock client logs the URL it connects to (CWE-532, CodeRabbit on PR #26). |
+| `smee` | `senus-ci-smee:local`, built from `ci/jenkins/smee/` (T3): `node:22.23.5-alpine` pinned by digest, and `smee-client` 5.0.0 with its dependencies locked by `package-lock.json`. There is no maintained official image. | It relays `${SMEE_URL}` to `http://controller:8080/github-webhook/?`. It relays requests unchanged, headers included, so GitHub's signature reaches Jenkins intact. **The target ends in `/?` on purpose:** smee-client 5 strips a trailing `/`, and Jenkins redirects `/github-webhook` to `/github-webhook/`, which turns the POST into a GET that the GitHub plugin rejects (found in T3). While `SMEE_URL` is unset, the relay logs a warning and idles, so the stack still starts without a smee channel and builds are found only by scans (§9). Since T4 the controller itself needs the GitHub App to start (§4). It runs as the unprivileged `node` user and publishes no ports. The client is started by `relay.mjs` rather than its CLI, with a logger that redacts any smee channel URL, because the stock client logs the URL it connects to (CWE-532, CodeRabbit on PR #26). |
 
 **Why an SSH agent.** An inbound (JNLP or WebSocket) agent needs a secret that Jenkins derives from the controller's identity key. That key changes on every clean rebuild, so the agent would have to fetch the secret through the API at startup. With an SSH agent, the controller connects using a key pair from `secrets/` that JCasC registers as a credential. A rebuild then needs no handshake, which is what AC-3 requires. The connection stays inside the compose network, so nothing is exposed. AC-4 originally said the agent connects over WebSocket. It now says SSH, and the change is recorded as decision 8 in `requirements.md`.
 
@@ -100,14 +100,20 @@ docs/runbooks/
 - **`unclassified`:**
   - `gitHubPluginConfig.hookSecretConfigs` → the credential `github-webhook-secret` (a `string` credential from `${webhook-secret}`). The GitHub plugin then checks `X-Hub-Signature-256` on every delivery and drops any that don't match (AC-7).
   - `lockableResourcesManager.declaredResources`: `e2e-stack` (AC-14).
-  - The location URL comes from `JENKINS_URL`, which is the local URL for now.
-- **`jobs`:** loads `jobs/senus.groovy` (job-dsl, §5).
+  - `location.url` is set from `JENKINS_URL`, which is the local URL for now. The check run's link to the build uses it (AC-8).
+- **`jobs`:** loads `jobs/senus.groovy` (job-dsl, §5), copied into the image at `/usr/share/jenkins/casc-jobs/`.
+
+**From T4, `up` needs the GitHub App.** The controller mounts `github-app-key.pem` and `webhook-secret`, and its entrypoint exits with a message pointing to the runbook if `GITHUB_APP_ID` is empty or not numeric. Before T4, Jenkins started without them. The check is in the entrypoint, not a required compose variable (`${GITHUB_APP_ID:?}`), because Compose checks variables when it loads the project, so `down`, `down -v` and `logs` would fail too (found by `/code-review` on #30).
+
+**Accepted risk: any `Jenkinsfile` can use the `github-app` credential.** It must be `GLOBAL` for the multibranch source to discover branches. A pipeline could bind it with `withCredentials`, mint an installation token (checks: write, contents: read) and post a `Jenkins` check run on **any commit in the repository**. Editing their own branch's `Jenkinsfile` already lets someone with push access turn their own check green. What the credential adds is a green check on **someone else's** commit, such as another PR's head, which would pass that PR through the required check once T9 applies the ruleset. Only branches and PRs from this repository are built (AC-10, no fork trait), so only people with push access can run a `Jenkinsfile`. Today that is the founder alone, so this is accepted, at the same trust boundary as ADR-0002's Docker-socket risk (a pipeline can already control the host's Docker engine). **Revisit before anyone else gets push access:** keep check publishing out of pipeline reach, for example with a folder-scoped credential that pipelines can't bind, or a separate App for discovery and for checks.
 
 Secret values come from Docker secrets (`/run/secrets/<name>`). Non-secret IDs come from `.env`. `casc.yaml` contains only `${…}` references (AC-5).
 
 **JCasC gotchas (found in T2):**
 - **Every `${…}` is substituted, including inside job-dsl scripts.** An inline pipeline in `casc.yaml` must escape its own Groovy interpolation as `^${…}`, or JCasC silently replaces it with an empty string. The real `Jenkinsfile` is read from the repo, not from `casc.yaml`, so it isn't affected.
-- **job-dsl doesn't delete jobs that are removed from `casc.yaml`.** They persist in `jenkins_home`. T4 must make the job set follow the config (AC-3), either by having the seed manage removals or by documenting `down -v` for job changes.
+- **job-dsl doesn't delete jobs that are removed from `casc.yaml`.** They persist in `jenkins_home`.
+- **JCasC runs before Jenkins loads jobs from disk (found in T4).** If `jenkins_home/jobs/` already exists at start-up, Jenkins lists it first, then drops any job it didn't load from it, including one JCasC has just created. The job is on disk but missing until the next restart. On an empty `jenkins_home` there is no `jobs/` folder and nothing is dropped. So job definitions live at `/usr/share/jenkins/casc-jobs/`, **never under `ref/`**: `jenkins.sh` copies `ref/` into `jenkins_home`, and a `ref/jobs/` would create the folder early. That is exactly what hid the job on T4's first boot.
+- **Decided in T4: adding, removing or renaming a job needs `down -v`.** Both gotchas above are covered, and the rule is documented in `docker-compose.yml`, `casc.yaml`, `senus.groovy` and the GitHub App runbook §8, and T10 carries it into `ci.md`. A seed job with `removedJobAction: DELETE` was rejected: it adds a job, a build on every start, and job-dsl script security to manage, for a set of one job that rarely changes. AC-3's rebuild check already starts from `down -v`.
 
 **Plugins (`plugins.txt`).** The set: configuration-as-code, job-dsl, workflow-aggregator, pipeline-model-definition, github, github-branch-source, github-checks, checks-api, docker-workflow, ssh-slaves, lockable-resources, junit, coverage, timestamper, ws-cleanup, credentials-binding.
 
@@ -117,18 +123,20 @@ They are resolved once with `jenkins-plugin-cli --plugins <names> --list` agains
 
 `jobs/senus.groovy` defines a `multibranchPipelineJob('senus')` with these settings:
 
-- **Source:** `github` with `repoOwner: frederick2003`, `repository: Senus-PLC-Board-Report`, `credentialsId: github-app`.
+- **Source:** `github` with `repoOwner: frederick2003`, `repository: Senus-PLC-Board-Report`, `credentialsId: github-app`, and a fixed source `id('senus-github')`, so a rebuild recreates the same source and doesn't re-key its branches (AC-3).
 - **Traits:**
   - `gitHubBranchDiscovery(strategyId: 1)`: branches, excluding those that are also PRs;
   - `gitHubPullRequestDiscovery(strategyId: 2)`: the PR head revision, so the check run lands on the commit the developer pushed;
   - **no fork discovery trait,** so fork PRs are never discovered (AC-10);
-  - `gitHubStatusChecks { name('Jenkins'); skip(false); unstableBuildNeutral(false) }`, from github-checks, which publishes the single `Jenkins` check run (AC-8, decision 3);
-  - `gitHubNotificationsSkip()`, which turns off commit statuses so there is no duplicate status and no statuses permission (decision 7).
+  - `gitHubStatusChecks { name('Jenkins'); skip(false); unstableBuildNeutral(false); skipNotifications(true) }`, from github-checks, which publishes the single `Jenkins` check run (AC-8, decision 3). `skipNotifications(true)` turns off Branch Source's commit statuses, so there is no duplicate status and no statuses permission (decision 7). The planned separate `gitHubNotificationsSkip()` trait comes from a plugin we don't install, so it fails on the pinned set (found in T4).
 - **Triggers:** `periodicFolderTrigger { interval('1h') }`, the backstop for missed webhooks (AC-9).
-- **Orphaned items:** discard branches after 7 days, and keep 20 builds.
+- **Orphaned items:** branch jobs for deleted branches and closed PRs are discarded after 7 days. Each branch keeps 20 builds, set by the `Jenkinsfile`'s `buildDiscarder` (the orphaned-item strategy counts branch jobs, not builds; corrected in T4).
 - **Build strategy:** the default, so a build is triggered when a branch or PR is first discovered or changes.
+- **Scan on start:** every controller start scans the repo, because job-dsl creating the job (clean `up`) or updating it (restart) starts a scan. A clean `up` then has a scanned job (AC-2), and commits pushed while Jenkins was down are built without a manual step (AC-9). A `queue('senus')` call doesn't work here: JCasC runs before Jenkins loads its build queue, which discards the entry (found in T4).
 
 GitHub's `/github-webhook/` endpoint triggers an event-driven scan of just the affected branch or PR, so builds start within seconds of a push (AC-7).
+
+**An orphaned `queued` check run per build (found in T4).** checks-api publishes a "queued" status when the build enters the queue, before the build exists. github-checks then creates a second `Jenkins` check run when the build starts, and that run is the one that goes in progress and then to the result. The first stays `queued`, linking to the job rather than the build. GitHub's latest-run view (the PR's checks list, `gh pr checks`) shows the real run. T9 must confirm that the required-check ruleset also reads the latest run. On these plugin versions there is no setting that stops the queued status: `skipProgressUpdates` still sends it.
 
 ## 6. Pipeline (AC-11 to AC-16)
 

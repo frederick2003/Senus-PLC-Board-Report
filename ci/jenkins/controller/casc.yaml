@@ -3,8 +3,8 @@
 # Secret values are never written here (AC-5). `${name}` is resolved by JCasC from the Docker
 # secret /run/secrets/<name>, or from an environment variable of the same name.
 #
-# T1: security and the controller. T2: the SSH agent node. Later: GitHub credentials and the
-# webhook secret (T3/T4), the multibranch job (T4) and the e2e lock (T7).
+# T1: security and the controller. T2: the SSH agent node. T4: the GitHub App credential, webhook
+# signature checking and the multibranch job (jobs/senus.groovy). Later: the e2e lock (T7).
 
 jenkins:
   systemMessage: "Senus Board Report CI. Configured as code from ci/jenkins/ (spec 002); changes made in the UI are lost on rebuild."
@@ -62,3 +62,32 @@ credentials:
               privateKeySource:
                 directEntry:
                   privateKey: "${agent-ssh-key}"
+          # The GitHub App (docs/runbooks/jenkins-github-app.md): repo discovery and check runs.
+          # The key is PKCS#8 (runbook step 5); the App ID is not secret and comes from .env.
+          - gitHubApp:
+              scope: GLOBAL
+              id: "github-app"
+              description: "GitHub App senus-ci (ci/jenkins/secrets/github-app-key.pem)"
+              appID: "${GITHUB_APP_ID}"
+              privateKey: "${github-app-key.pem}"
+              owner: "frederick2003"
+          # Shared secret GitHub signs each webhook delivery with (X-Hub-Signature-256).
+          - string:
+              scope: SYSTEM
+              id: "github-webhook-secret"
+              description: "GitHub App webhook secret (ci/jenkins/secrets/webhook-secret)"
+              secret: "${webhook-secret}"
+
+unclassified:
+  location:
+    url: "${JENKINS_URL}"
+  # Every delivery to /github-webhook/ must carry a valid X-Hub-Signature-256 for this secret;
+  # anything else is dropped and starts nothing (AC-7). No `configs`: Jenkins never manages
+  # GitHub hooks, the App's webhook does (design §4).
+  gitHubPluginConfig:
+    hookSecretConfigs:
+      - credentialsId: "github-webhook-secret"
+
+jobs:
+  # Adding, removing or renaming a job needs `down -v` (design §4).
+  - file: /usr/share/jenkins/casc-jobs/senus.groovy
