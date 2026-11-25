@@ -52,6 +52,8 @@ ci/
     frontend/Dockerfile              node:24.22.3-trixie-slim + corepack pnpm
     e2e/Dockerfile                   node:24.22.3-trixie-slim + Docker CLI/compose + Playwright system deps
     docker/Dockerfile                docker:<28.x>-cli (image builds only)
+  e2e/
+    compose.ci.yml                   CI-only compose override: removes the host ports (§6.3, T7)
   github/
     ruleset.json                     required `Jenkins` check on dev and main (§8)
   scripts/
@@ -202,16 +204,22 @@ pipeline {
     stage('E2E') {
       agent { dockerfile { dir 'ci/images/e2e'; label 'docker'; args dockerArgs } }
       options { lock('e2e-stack') }        // waiting for the lock is bounded only by the 60-min build timeout
-      environment { CI = 'true'; E2E_NETWORK_ATTACH = 'true' }
+      environment {
+        CI = 'true'; E2E_NETWORK_ATTACH = 'true'
+        PLAYWRIGHT_BROWSERS_PATH = '/home/jenkins/agent/caches/ms-playwright'   // browser cache (T7)
+      }
       steps {
         timeout(time: 15, unit: 'MINUTES') {  // starts once the lock is held and the container is up
           sh 'bash ci/scripts/e2e.sh'
         }
       }
       post {
-        always  { junit allowEmptyResults: true, testResults: 'frontend/test-results/junit/e2e.xml' }
+        always  {
+          sh 'bash ci/scripts/e2e.sh teardown'   // an abort or timeout skips e2e.sh's own trap (§6.4)
+          junit allowEmptyResults: true, skipPublishingChecks: true, testResults: 'frontend/test-results/junit/e2e.xml'
+        }
         failure { archiveArtifacts allowEmptyArchive: true, artifacts: 'frontend/playwright-report/**, frontend/test-results/artifacts/**' }
-        cleanup { cleanWs() }   // after archiveArtifacts, so artefacts are kept first
+        cleanup { cleanWorkspace() }   // after archiveArtifacts, so artefacts are kept first
       }
     }
     // stage('Deploy') — CD stages on main arrive with the deploy work (out of scope).
@@ -241,7 +249,8 @@ These are built through `agent { dockerfile }`, so the host's layer cache makes 
 
 - **`backend`:** `python:3.12.16-slim-trixie`, plus `uv` copied from `ghcr.io/astral-sh/uv:0.13.7`.
 - **`frontend`:** `node:24.22.3-trixie-slim`, with `corepack enable`. pnpm comes from `packageManager`.
-- **`e2e`:** `node:24.22.3-trixie-slim`, plus the Docker CLI and compose plugin (pinned), plus the system libraries from `pnpm exec playwright install-deps chromium`, baked in. The browser binary itself is still installed by `e2e.sh` on each run, into a cache directory on the `agent_work` volume, so a fresh agent works with no extra step (AC-14).
+- **`e2e`:** `node:24.22.3-trixie-slim` with pnpm 10.10.0, the same Docker CLI, buildx and compose packages as the agent image, and Chromium's system libraries from `npm exec playwright@1.65.1 -- install-deps chromium`, baked in. `PLAYWRIGHT_VERSION` must match `@playwright/test` in `frontend/package.json`. The browser binary itself is still installed by `e2e.sh` on each run, into `PLAYWRIGHT_BROWSERS_PATH` on the `agent_work` volume. A fresh agent downloads it once (about 1 min 45 s, 700 MB in the cache) with no extra step, and later runs reuse it (AC-14, T7).
+- **pnpm is activated, not only prepared (found in T7).** Without `--activate`, corepack's default stays its own last-known-good pnpm (12.x), and the image's `pnpm --version` check downloaded that too. Inside `frontend/` the pinned version still wins, which is why T6 passed. Both Node images now run `corepack prepare "pnpm@${PNPM_VERSION}" --activate`, and the build fails unless `pnpm --version` equals `PNPM_VERSION`.
 - **`docker`:** `docker:28.4.0-cli`, matching the host engine, with `ENTRYPOINT []`. With the image's own `docker-entrypoint.sh`, docker-workflow's `docker top` check that `cat` is running raced the entrypoint and logged a false `ERROR: The container started but didn't run the expected command`, although the stage ran fine (found in T6). It has no bash, so `build-images.sh` is POSIX `sh`.
 
 **Stage containers run as uid 1000 (found in T6).** docker-workflow starts every stage container as the agent's user, which has no passwd entry in these images, so each image sets `HOME=/tmp`. The frontend image prepares pnpm at build time into a world-readable `COREPACK_HOME=/opt/corepack`, because corepack can't download it at run time as uid 1000. Its `PNPM_VERSION` build argument must match `packageManager` in `frontend/package.json`, or the gate fails at its first pnpm call. The backend image sets `UV_PYTHON_DOWNLOADS=never`, so uv uses the image's Python 3.12.16. uv keeps its default hardlink mode, because the cache and the venv are both on the `agent_work` volume.
@@ -250,19 +259,23 @@ These are built through `agent { dockerfile }`, so the host's layer cache makes 
 
 **The problem.** The app's compose file publishes ports on the host's `127.0.0.1`. Inside the E2E stage container, `127.0.0.1` is the container itself, so Playwright can't reach the published port. On a Linux host, `host.docker.internal` (the gateway) can't reach ports bound only to the host's loopback either.
 
-**The design.** `e2e.sh` gains an optional CI mode, switched on by `E2E_NETWORK_ATTACH=true`. It takes the ID of the container it is running in from `$HOSTNAME`, read **inside** the stage container, where Docker sets it to the container ID. The pipeline's `env.HOSTNAME` can't be used: it is evaluated in the pipeline context and may be the agent's hostname, or missing. After `docker compose up -d --build --wait`, it runs:
+**The design.** `e2e.sh` gains an optional CI mode, switched on by `E2E_NETWORK_ATTACH=true`. It takes the ID of the container it is running in from `$HOSTNAME`, read **inside** the stage container, where Docker sets it to the container ID. The pipeline's `env.HOSTNAME` can't be used: it is evaluated in the pipeline context and may be the agent's hostname, or missing. Before anything starts, it checks with `docker inspect` that `$HOSTNAME` is a container on the engine. After `up -d --build --wait`, it runs:
 
-1. `docker network connect senus_default "$HOSTNAME"`. The stage container joins the app stack's network.
+1. `docker network connect senus-e2e_default "$HOSTNAME"`. The stage container joins the app stack's network.
 2. `export PLAYWRIGHT_BASE_URL=http://web:3000`. Playwright reaches `web` by its service name, with no host ports involved.
-3. The existing `cleanup` trap first runs `docker network disconnect` (ignoring errors), then `down -v`.
+3. The existing `cleanup` trap first runs `docker network disconnect` (only if the network still exists), then `down -v`.
 
-Local runs, where the variable is unset, behave exactly as today. The fixed host ports are still published, but the lock (decision 6) means only one stack exists at a time.
+**A separate project, with no host ports (changed in T7).** Jenkins shares the host's Docker engine, so a CI run with the fixed project name `senus` would `down -v` a developer's local stack and delete its database. In CI mode, `e2e.sh` therefore runs compose as `docker compose -p senus-e2e -f docker-compose.yml -f ci/e2e/compose.ci.yml`. The override removes every service's host ports with Compose's `ports: !reset []`, so the CI stack also can't collide with a local stack on 3000/8000/5432. The files are passed with `-f`, not `COMPOSE_FILE`, because that variable's separator is `;` on Windows and `:` on Linux. The `check-yaml` pre-commit hook rejects the `!reset` tag, so that one file is checked for syntax only (`--unsafe`).
 
-**Spike first (T7).** T7 starts by proving steps 1 and 2 from a stage container on Docker Desktop. If network-attach fails, the fallback is a CI-only override file, `docker-compose.ci.yml`, that publishes on `0.0.0.0` with `PLAYWRIGHT_BASE_URL=http://host.docker.internal:${WEB_PORT}`. If T7 has to use the fallback, this section is updated.
+Local runs, where the variable is unset, behave exactly as before: project `senus`, published ports, Playwright on `127.0.0.1`.
+
+**Spike result (T7): network attach works; no fallback needed.** On Docker Desktop 28.4, a container started the way docker-workflow starts stage containers (`-u 1000:1000`, the socket mounted, `--group-add 0`) found its own ID as `$HOSTNAME` (it matched `docker ps --no-trunc`), attached itself to `senus-e2e_default`, fetched `http://web:3000` (the page title) and `http://api:8000/health`, and detached. In Jenkins, every E2E stage logged the container ID it attached.
 
 ### 6.4 Concurrency (AC-14, decision 6)
 
-The agent has 2 executors, so one build's two gate stages run at the same time. `disableConcurrentBuilds(abortPrevious: true)` keeps each branch to one build at a time: a newer push aborts the older build. Across branches, only one build can hold `lock('e2e-stack')`, so E2E compose stacks never overlap. An aborted build still runs `e2e.sh`'s trap, which tears its stack down. The lock is held only for the E2E stage, so other builds' gates and image builds carry on meanwhile.
+The agent has 2 executors, so one build's two gate stages run at the same time. `disableConcurrentBuilds(abortPrevious: true)` keeps each branch to one build at a time: a newer push aborts the older build. Across branches, only one build can hold `lock('e2e-stack')`, so E2E compose stacks never overlap. JCasC declares the resource (§4). The lock is taken before the stage's agent is allocated, so a waiting build holds no executor, and its 15-minute timeout starts only after it has the lock. The lock is held only for the E2E stage, so other builds' gates and image builds carry on meanwhile.
+
+**An aborted build doesn't run `e2e.sh`'s trap (found in T7).** The design assumed the trap tears the stack down on abort. It doesn't. An abort, or a timeout inside `steps`, kills the `docker exec`'d shell, and docker-workflow then stops the stage container, so bash never gets to run its EXIT trap. In T7 this left the `senus-e2e` containers, volume and network behind. The E2E stage's `post { always }` therefore runs `bash ci/scripts/e2e.sh teardown`, which only disconnects and runs `down -v`. It runs inside the still-live stage container, before the lock is released. After a normal run there is nothing left, and it is a no-op of about 3 s.
 
 ## 7. Reports (AC-15)
 
