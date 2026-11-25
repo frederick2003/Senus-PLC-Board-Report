@@ -3,7 +3,7 @@
 This runbook connects the local Jenkins (spec 002, ADR-0002) to GitHub. It covers AC-6: it creates a GitHub App that Jenkins uses to read the repo and report the `Jenkins` check, and a smee.io channel that relays GitHub's webhooks to Jenkins on `127.0.0.1`.
 
 - **Who:** the founder. The App belongs to the repo owner's account, so this is done in the browser by hand.
-- **When:** once per Jenkins host. Spec 003 (EC2) only changes the webhook URL (step 7).
+- **When:** once per Jenkins host. Spec 003 (EC2) only changes the webhook URL (step 8).
 - **Time:** about 15 minutes.
 - **Needs:** Git Bash (it includes `openssl`), Docker Desktop, and the Jenkins stack from `ci/jenkins/`.
 
@@ -24,18 +24,15 @@ Run the commands from the repo root in Git Bash.
 
 The smee URL is treated as a secret. Anyone who has it can read the webhook payloads, which hold repo metadata but no code (ADR-0002, accepted risk). If it leaks, make a new channel and repeat steps 1 and 8.
 
-## 2. Create the webhook secret and start the relay
+## 2. Create the webhook secret
 
 ```bash
 bash ci/jenkins/init-secrets.sh
-docker compose -f ci/jenkins/docker-compose.yml up -d --build --wait
-docker compose -f ci/jenkins/docker-compose.yml logs smee
 ```
 
-- `init-secrets.sh` creates `ci/jenkins/secrets/webhook-secret` (64 hex characters) if it doesn't exist, and leaves existing secrets unchanged.
-- The smee log must show `Connected to https://smee.io/<redacted>` and `Forwarding https://smee.io/<redacted> to http://controller:8080/github-webhook/?`. The relay never logs the channel URL itself; check it against `.env` if in doubt. If it says `relay idle`, `SMEE_URL` isn't set: fix `.env` and run `up -d smee` again.
+`init-secrets.sh` creates `ci/jenkins/secrets/webhook-secret` (64 hex characters) if it doesn't exist, and leaves existing secrets unchanged.
 
-Start the relay **before** creating the App, so the ping GitHub sends on creation reaches Jenkins (step 6).
+Don't start the Jenkins stack yet. Since T4, Jenkins needs the App's ID and private key to start, and compose stops with an error that names this runbook while `GITHUB_APP_ID` is empty. The stack starts in step 7. The ping GitHub sends when the App is created reaches the smee channel while no relay is listening, and smee.io doesn't replay it later, so step 7 redelivers it.
 
 ## 3. Create the GitHub App
 
@@ -116,23 +113,28 @@ If the key is ever exposed, generate a new one under **Credentials → Key pairs
 2. Choose **Only select repositories**, and select **`Senus-PLC-Board-Report`** only. Never choose *All repositories*.
 3. Click **Install**.
 
-## 7. Check it worked
+## 7. Start Jenkins and check it worked
+
+Start the stack now that the App, its ID and its key exist:
+
+```bash
+docker compose -f ci/jenkins/docker-compose.yml up -d --build --wait
+docker compose -f ci/jenkins/docker-compose.yml logs smee
+```
+
+- The smee log must show `Connected to https://smee.io/<redacted>` and `Forwarding https://smee.io/<redacted> to http://controller:8080/github-webhook/?`. The relay never logs the channel URL itself; check it against `.env` if in doubt. If it says `relay idle`, `SMEE_URL` isn't set: fix `.env` and run `up -d smee` again.
+- Then, in the App's settings → **Advanced** → **Recent deliveries**, open the `ping` and click **Redeliver**, so it passes through the relay to Jenkins.
+
+Then check:
 
 1. **Installation scope.** GitHub → **Settings** → **Applications** → **Installed GitHub Apps** → the App → **Configure**. *Repository access* shows **Only select repositories**, with exactly one: `Senus-PLC-Board-Report`.
 2. **Permissions.** The same page lists read access to metadata, contents and pull requests, and read and write access to checks. Nothing else.
-3. **Delivery.** In the App's settings → **Advanced** → **Recent deliveries**, the `ping` delivery has a green tick and a response of **200**.
+3. **Delivery.** In **Recent deliveries**, the redelivered `ping` has a green tick and a response of **200**.
 4. **Relay.** `docker compose -f ci/jenkins/docker-compose.yml logs smee` shows `POST http://controller:8080/github-webhook/ - 200`.
-5. **Secrets stay local.** `git status --ignored ci/jenkins` lists `ci/jenkins/.env` and the files in `ci/jenkins/secrets/` as ignored, and nothing there as untracked.
+5. **Job.** Sign in at http://127.0.0.1:8080 as `admin`. The job **Senus PLC Board Report** exists, and its **Scan Repository Log** ends with `Finished: SUCCESS`, listing the branches that have a `Jenkinsfile`.
+6. **Secrets stay local.** `git status --ignored ci/jenkins` lists `ci/jenkins/.env` and the files in `ci/jenkins/secrets/` as ignored, and nothing there as untracked.
 
-If the ping in check 3 failed, the relay wasn't running when the App was created. Fix step 2, then click **Redeliver** on the ping.
-
-## 7a. Start Jenkins with the App
-
-From T4, Jenkins needs the App to start: `GITHUB_APP_ID` in `ci/jenkins/.env`, and `github-app-key.pem` and `webhook-secret` in `ci/jenkins/secrets/`. Compose stops with an error that names this runbook if the App ID is missing.
-
-1. `docker compose -f ci/jenkins/docker-compose.yml up -d --build --wait`.
-2. Sign in at http://127.0.0.1:8080 as `admin`. The job **Senus PLC Board Report** exists and its **Scan Repository Log** ends with `Finished: SUCCESS`, listing the branches that have a `Jenkinsfile`.
-3. Every delivery is now checked against the webhook secret. If the App's *Recent deliveries* show 200s but nothing builds, check that the secret in the App matches `ci/jenkins/secrets/webhook-secret`.
+Jenkins checks every delivery against the webhook secret and rejects one that doesn't match with a 400. GitHub's *Recent deliveries* only shows smee.io's response, which is always 200, so look at the smee log: if check 4 shows `- 400` instead of `- 200`, the App's webhook secret doesn't match `ci/jenkins/secrets/webhook-secret`.
 
 ## 8. Later changes
 
