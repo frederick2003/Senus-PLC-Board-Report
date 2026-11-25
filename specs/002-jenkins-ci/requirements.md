@@ -123,7 +123,7 @@ Findings from 001 that this spec must handle:
   - when a bypass is allowed;
   - that all three gates must pass locally at the PR head SHA;
   - the **CI bypass** section the PR must contain;
-  - the target-branch freeze, exactly as ADR-0002 states it;
+  - the target-branch freeze, as ADR-0002 states it and ADR-0007 amends it;
   - the recovery path for a red post-bypass build, as defined by ADR-0007 (decision 5).
 
   A `.github/pull_request_template.md` has sections for the spec and ACs, and an optional CI bypass section. *Verified by:* review.

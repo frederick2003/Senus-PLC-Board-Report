@@ -16,12 +16,22 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
 
 ## Track 0: decision
 
-- [ ] **T0: ADR-0007, recovery from a red post-bypass build** (SEN-29).
+- [x] **T0: ADR-0007, recovery from a red post-bypass build** (SEN-29).
   - Write `docs/adr/0007-…md`: the fix PR may merge with a green `Jenkins` check, never by bypass, and the freeze lifts when the resulting head builds green.
   - Change ADR-0002's status line to "Superseded in part by ADR-0007". Nothing else in ADR-0002 changes.
   - Update the ADR index and CLAUDE.md §9.
 
   _ACs: AC-18 (enables)._ _Check:_ CodeRabbit is clean; ADR-0002's diff touches only its status line.
+
+  _Evidence (24 Nov):_
+  - `docs/adr/0007-recovery-from-a-red-post-bypass-build.md`, accepted by the founder on 25 Nov 2026, together with ADR-0008. It also records the edge cases: only fix PRs merge while frozen (a revert counts), a red head repeats the loop, Jenkins going down again keeps the freeze, and the founder records the recovery in the CI bypass section.
+  - `git diff origin/dev -- docs/adr/0002-ci-cd-on-jenkins.md` → one line changed, the status row.
+  - Index, CLAUDE.md §9 and AC-18's freeze bullet updated. `.coderabbit.yaml` doesn't repeat the bypass rule, so it is unchanged.
+  - **CodeRabbit (PR #28), two findings, both fixed:**
+    1. **A fix branch is cut from the frozen branch, not from `dev`.** Otherwise a fix for a red `main` would also release whatever has landed on `dev` since. When `main` was frozen, the fix is then brought back into `dev` by a normal PR. ADR-0007 decision 1 and CLAUDE.md §9 are updated.
+    2. **"Superseded in part by" wasn't an allowed status under ADR-0001.** The founder chose a separate ADR: **ADR-0008 (SEN-41)** adds the status, and ADR-0001's status line becomes "Superseded in part by ADR-0008". `git diff origin/dev -- docs/adr/0001-*.md` shows one line changed, the status row.
+    3. **(Second review) Several partial superseders.** ADR-0008 now says the status line keeps a link to every superseding ADR, oldest first, including after a later ADR replaces the rest. Before, a second partial superseder would have replaced the first in the status line.
+    4. **(Second review) Back-port when both branches are frozen.** ADR-0007 assumed `dev` is never frozen when a `main` fix is brought back. Now the back-port follows `dev`'s state: the usual rules if `dev` isn't frozen; otherwise it waits for `dev`'s freeze to lift, unless it also qualifies as a fix for `dev`'s red build.
 
 ## Track A: Jenkins as code
 
