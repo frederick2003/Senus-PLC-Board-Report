@@ -24,7 +24,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   _ACs: AC-18 (enables)._ _Check:_ CodeRabbit is clean; ADR-0002's diff touches only its status line.
 
   _Evidence (24 Nov):_
-  - `docs/adr/0007-recovery-from-a-red-post-bypass-build.md`, status Proposed until the founder accepts it before merge (ADR-0001). It also records the edge cases: only fix PRs merge while frozen (a revert counts), a red head repeats the loop, Jenkins going down again keeps the freeze, and the founder records the recovery in the CI bypass section.
+  - `docs/adr/0007-recovery-from-a-red-post-bypass-build.md`, accepted by the founder on 25 Nov 2026, together with ADR-0008. It also records the edge cases: only fix PRs merge while frozen (a revert counts), a red head repeats the loop, Jenkins going down again keeps the freeze, and the founder records the recovery in the CI bypass section.
   - `git diff origin/dev -- docs/adr/0002-ci-cd-on-jenkins.md` → one line changed, the status row.
   - Index, CLAUDE.md §9 and AC-18's freeze bullet updated. `.coderabbit.yaml` doesn't repeat the bypass rule, so it is unchanged.
   - **CodeRabbit (PR #28), two findings, both fixed:**

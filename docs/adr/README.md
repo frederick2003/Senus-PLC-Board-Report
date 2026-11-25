@@ -21,5 +21,5 @@ Significant architectural decisions are recorded here, one per file, in Michael 
 | 0004 | Auth: Amazon Cognito vs app-managed JWT | Not written | SEN-23 |
 | 0005 | Background jobs: SQS + worker vs in-process | Not written | SEN-24 |
 | 0006 | Embedding model and vector store | Not written | SEN-25 |
-| [0007](0007-recovery-from-a-red-post-bypass-build.md) | Recover from a red post-bypass build with a fix PR that has a green check | Proposed | SEN-29 |
-| [0008](0008-allow-an-adr-to-be-superseded-in-part.md) | Allow an ADR to be superseded in part | Proposed | SEN-41 |
+| [0007](0007-recovery-from-a-red-post-bypass-build.md) | Recover from a red post-bypass build with a fix PR that has a green check | Accepted | SEN-29 |
+| [0008](0008-allow-an-adr-to-be-superseded-in-part.md) | Allow an ADR to be superseded in part | Accepted | SEN-41 |

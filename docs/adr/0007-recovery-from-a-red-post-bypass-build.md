@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | Proposed |
+| **Status** | Accepted (25 Nov 2026) |
 | **Date** | 24 Nov 2026 |
 | **Deciders** | Founder (with Claude Code drafting) |
 | **Linear** | SEN-29 |
