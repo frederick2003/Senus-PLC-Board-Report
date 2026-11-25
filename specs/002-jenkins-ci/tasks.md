@@ -137,7 +137,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
 
 ## Track B: reports (parallel with Track A)
 
-- [ ] **T5: Test and coverage reports from the gates.**
+- [x] **T5: Test and coverage reports from the gates.** (SEN-33)
   - Add `pytest-cov`. `backend-check.sh` writes `backend/test-results/{junit,coverage}.xml`.
   - Add `@vitest/coverage-v8`. The Vitest config writes `frontend/test-results/junit.xml` and `frontend/coverage/cobertura-coverage.xml`.
   - `.gitignore` updated.
@@ -146,6 +146,13 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - both gate scripts still pass locally, with the same test counts (37 and 14);
   - the four report files exist and parse;
   - `git status` is clean after a run.
+
+  _Evidence (24 Nov), Windows + Docker Desktop 28.4:_
+  - **Versions.** `pytest-cov 7.1.0` (pulls `coverage 7.17.5`) in the backend dev group. `@vitest/coverage-v8 5.1.0`, the same version as `vitest`: pnpm first resolved 5.1.1, whose peer dependency is exactly `vitest 5.1.1`, so it was pinned back to match.
+  - **Backend.** `backend-check.sh`'s test step is the design §7 command. All steps pass: **37 passed**, coverage 98% (224 statements).
+  - **Frontend.** `vitest.config.mts` adds the `junit` reporter and v8 coverage (`text` + `cobertura`). The `test` script is now `vitest run --coverage`, so `pnpm test` and the gate both write the reports; `test:watch` stays coverage-free. All steps pass: **14 passed**, coverage 97.9% of lines. Coverage only counts files the tests load (Vitest's default with no `coverage.include`).
+  - **Reports.** All four parse with `xml.etree`: `backend/test-results/junit.xml` (`tests=37 failures=0`), `backend/test-results/coverage.xml` (`line-rate=0.9821`), `frontend/test-results/junit.xml` (`tests=14 failures=0`), `frontend/coverage/cobertura-coverage.xml` (`line-rate=0.9787`). The Vitest file sits beside Playwright's `test-results/junit/e2e.xml` and `test-results/artifacts/`, so neither overwrites the other.
+  - **Git.** `.gitignore` adds `backend/test-results/` explicitly; the existing unanchored `test-results/` and `coverage/` patterns already cover both frontend folders. `git status` after both runs shows only the intended edits. Pre-commit hooks pass on the changed files.
 
 ## Track C: pipeline
 
