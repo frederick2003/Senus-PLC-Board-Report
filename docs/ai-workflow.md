@@ -142,3 +142,22 @@ How AI tools were used to build this project: what each was asked, what was kept
 - **Gotchas:**
   - curl needs `-g` for Jenkins `tree=` queries, or the brackets are treated as a glob.
   - The JCasC `viewExport` page needs a POST with a crumb. Use `POST /manage/configuration-as-code/export` instead.
+
+### 25 Nov 2026: Spec 002 T6, the pipeline (SEN-36)
+
+- **Asked:** plan T6, then implement it after the plan was approved.
+- **Agents:** Claude Code alone, in the main checkout. Plan mode came first, and the founder chose to merge #30 before branching rather than stack on it.
+- **Kept, with evidence:**
+  - Three pinned stage images, `build-images.sh`, and the `Jenkinsfile` from design §6.1 without E2E.
+  - Jenkins' declarative linter was run against the live controller before the first push, so syntax errors didn't cost a build.
+  - The first build was green, with the same test counts as local.
+  - Two throwaway PRs proved the red paths (a failing test, a forced timeout). They were closed and their branches deleted afterwards.
+- **Changed during implementation:**
+  - The build log showed a false `ERROR` from docker-workflow's entrypoint check on `docker:cli`. The fix is `ENTRYPOINT []`, confirmed by the next build.
+  - The design's `skipNoSourceCode` option doesn't exist on the pinned Coverage plugin. `enabledForFailure` was added, which AC-15 needs.
+- **Planned in, from reading the plugins:** `skipPublishingChecks` on junit and coverage. Without it, each would add its own GitHub check run beside `Jenkins`.
+- **Human decisions:** merge #30 first. The plan was approved as written.
+- **Slip:** the agent made the two throwaway commits with `--no-verify`. That breaks the hooks rule, although neither commit was merged and CI's lint passed on them. The rule is to run hooks on throwaway commits too.
+- **Gotchas:**
+  - A stage `timeout` leaves the build `ABORTED` in Jenkins, but the GitHub check reads `failure`.
+  - The warm-build time has to be measured on a build that runs alone. With 2 executors, concurrent builds stretch each other (10 min against 4).
