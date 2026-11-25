@@ -1,6 +1,8 @@
 # E2E stage image (spec 002 design §6.2). The Jenkinsfile's E2E stage runs `ci/scripts/e2e.sh`
 # in it: the script starts the compose stack through the host's Docker engine, then runs
-# Playwright from this container against it. Every version is exact (NFR-2).
+# Playwright from this container against it. The base image and every tool are pinned exactly
+# (NFR-2). Debian's own packages (ca-certificates, curl and the Chromium libraries that
+# Playwright's install-deps picks) follow the pinned base's apt repo, as in the agent image.
 #
 # - Node and pnpm: the same as the frontend stage image (and frontend/Dockerfile).
 # - The Docker CLI with buildx and compose: the same packages as the Jenkins agent image, so the

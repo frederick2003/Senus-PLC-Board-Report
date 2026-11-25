@@ -12,15 +12,22 @@
 #   Its own ID comes from $HOSTNAME, which Docker sets to the container ID.
 # Unset, the script behaves exactly as before: project `senus`, Playwright on 127.0.0.1.
 #
-# `e2e.sh teardown` only removes the stack (disconnect, then `down -v`) and exits 0. The
-# Jenkinsfile runs it from the E2E stage's `post { always }`: an aborted or timed-out build kills
-# this script before its EXIT trap can run, which left the whole stack behind (found in T7).
-# With nothing to remove it is a no-op.
+# `e2e.sh teardown` (CI mode only) removes the `senus-e2e` stack (disconnect, then `down`) and
+# exits 0. The Jenkinsfile runs it from the E2E stage's `post { always }`: an aborted or timed-out
+# build kills this script before its EXIT trap can run, which left the whole stack behind (found
+# in T7). With nothing to remove it is a no-op. A CI run also removes any stack left by a build
+# that died where `post` couldn't run (a controller or agent crash) before starting its own.
 set -euo pipefail
 
 mode="${1:-run}"
 if [[ "${mode}" != run && "${mode}" != teardown ]]; then
-    echo "usage: $0 [teardown]" >&2
+    echo "usage: $0 [teardown]   (teardown: CI mode only, removes the senus-e2e stack)" >&2
+    exit 2
+fi
+# Locally, a teardown would `down -v` the developer's own `senus` stack and its database.
+if [[ "${mode}" == teardown && "${E2E_NETWORK_ATTACH:-false}" != true ]]; then
+    echo "==> [e2e] teardown is for CI mode (E2E_NETWORK_ATTACH=true) only: locally it would delete" \
+        "the 'senus' stack's database. Use 'docker compose down -v' if that is what you want." >&2
     exit 2
 fi
 
@@ -37,9 +44,13 @@ run_step() {
 
 network_attach="${E2E_NETWORK_ATTACH:-false}"
 compose=(docker compose)
+down_args=(down -v --remove-orphans)
 stack_network=""
 if [[ "${network_attach}" == true ]]; then
     compose=(docker compose -p senus-e2e -f docker-compose.yml -f ci/e2e/compose.ci.yml)
+    # Also remove the stack's own built images, or every CI build leaves the last ones dangling
+    # on the shared engine. The build cache is separate, so the next build is still warm.
+    down_args+=(--rmi local)
     stack_network="senus-e2e_default"
     # Fail before anything starts if this isn't a container the engine knows.
     if ! docker inspect --type container "${HOSTNAME:-}" > /dev/null 2>&1; then
@@ -79,8 +90,8 @@ cleanup() {
         docker network disconnect "${stack_network}" "${HOSTNAME}" || true
     fi
     echo
-    echo "==> [e2e] teardown: ${compose[*]} down -v --remove-orphans"
-    "${compose[@]}" down -v --remove-orphans || true
+    echo "==> [e2e] teardown: ${compose[*]} ${down_args[*]}"
+    "${compose[@]}" "${down_args[@]}" || true
     if [[ "${created_env}" == true ]]; then
         rm -f .env
     fi
@@ -93,6 +104,13 @@ if [[ "${mode}" == teardown ]]; then
     attached="${network_attach}"
     echo "==> [e2e] teardown only"
     exit 0
+fi
+
+if [[ "${network_attach}" == true ]]; then
+    # A stack left by a build that died without running `post` must not be reused: stale
+    # containers and database. Tolerate failure: a dead container still attached to the network
+    # keeps `down` from removing the network, and `up` can reuse that network.
+    run_step "clean" "${compose[@]}" "${down_args[@]}" || true
 fi
 
 run_step "stack" "${compose[@]}" up -d --build --wait
