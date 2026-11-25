@@ -3,6 +3,14 @@
 # it, and always tear the stack down (containers and the pgdata volume) afterwards.
 # Runs from any working directory and exits non-zero on the first failing step (NFR-3).
 # Needs Docker and pnpm on the host; Playwright's Chromium is installed on first run.
+#
+# CI mode (spec 002 design §6.3), switched on by E2E_NETWORK_ATTACH=true, for running inside a
+# container (the Jenkins E2E stage) on a Docker engine it shares with others:
+# - The stack runs as compose project `senus-e2e`, with ci/e2e/compose.ci.yml removing its host
+#   ports, so it never touches a developer's local `senus` stack or its ports.
+# - This container joins the stack's network and Playwright reaches `web` by service name.
+#   Its own ID comes from $HOSTNAME, which Docker sets to the container ID.
+# Unset, the script behaves exactly as before: project `senus`, Playwright on 127.0.0.1.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -16,6 +24,21 @@ run_step() {
     "$@"
 }
 
+network_attach="${E2E_NETWORK_ATTACH:-false}"
+compose=(docker compose)
+stack_network=""
+if [[ "${network_attach}" == true ]]; then
+    compose=(docker compose -p senus-e2e -f docker-compose.yml -f ci/e2e/compose.ci.yml)
+    stack_network="senus-e2e_default"
+    # Fail before anything starts if this isn't a container the engine knows.
+    if ! docker inspect --type container "${HOSTNAME:-}" > /dev/null 2>&1; then
+        echo "==> [e2e] E2E_NETWORK_ATTACH=true, but \$HOSTNAME ('${HOSTNAME:-}') is not a container" \
+            "on this Docker engine: CI mode must run inside a container that can reach the Docker socket" >&2
+        exit 1
+    fi
+    echo "==> [e2e] CI mode: project senus-e2e, no host ports, attaching container ${HOSTNAME}"
+fi
+
 # Every compose command (`down` included) needs .env for the required POSTGRES_* variables.
 # Create it from the template if missing, and remove it again on exit only if we created it.
 created_env=false
@@ -25,6 +48,7 @@ if [[ ! -f .env ]]; then
     created_env=true
 fi
 
+attached=false
 cleanup() {
     local exit_code=$?
     cd "${repo_root}"
@@ -32,12 +56,18 @@ cleanup() {
     if [[ ${exit_code} -ne 0 ]]; then
         echo
         echo "==> [e2e] failed (exit ${exit_code}): compose status and recent logs"
-        docker compose ps --all || true
-        docker compose logs --no-color --tail=100 || true
+        "${compose[@]}" ps --all || true
+        "${compose[@]}" logs --no-color --tail=100 || true
+    fi
+    # Leave the network first: `down` can't remove a network that still has this container on it.
+    if [[ "${attached}" == true ]]; then
+        echo
+        echo "==> [e2e] teardown: docker network disconnect ${stack_network} ${HOSTNAME}"
+        docker network disconnect "${stack_network}" "${HOSTNAME}" || true
     fi
     echo
-    echo "==> [e2e] teardown: docker compose down -v --remove-orphans"
-    docker compose down -v --remove-orphans || true
+    echo "==> [e2e] teardown: ${compose[*]} down -v --remove-orphans"
+    "${compose[@]}" down -v --remove-orphans || true
     if [[ "${created_env}" == true ]]; then
         rm -f .env
     fi
@@ -45,15 +75,22 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Playwright's base URL follows the published web port: WEB_PORT from the environment if set,
-# otherwise from .env (as compose reads it), otherwise the compose default.
-if [[ -z "${WEB_PORT:-}" ]]; then
-    WEB_PORT="$(sed -n 's/^WEB_PORT=//p' .env | tail -n 1 | tr -d '\r"'"'"' ')"
-fi
-export WEB_PORT="${WEB_PORT:-3000}"
-echo "==> [e2e] web port: ${WEB_PORT}"
+run_step "stack" "${compose[@]}" up -d --build --wait
 
-run_step "stack" docker compose up -d --build --wait
+if [[ "${network_attach}" == true ]]; then
+    run_step "attach" docker network connect "${stack_network}" "${HOSTNAME}"
+    attached=true
+    export PLAYWRIGHT_BASE_URL="http://web:3000"
+else
+    # Playwright's base URL follows the published web port: WEB_PORT from the environment if
+    # set, otherwise from .env (as compose reads it), otherwise the compose default.
+    if [[ -z "${WEB_PORT:-}" ]]; then
+        WEB_PORT="$(sed -n 's/^WEB_PORT=//p' .env | tail -n 1 | tr -d '\r"'"'"' ')"
+    fi
+    export WEB_PORT="${WEB_PORT:-3000}"
+    export PLAYWRIGHT_BASE_URL="${PLAYWRIGHT_BASE_URL:-http://127.0.0.1:${WEB_PORT}}"
+fi
+echo "==> [e2e] Playwright base URL: ${PLAYWRIGHT_BASE_URL}"
 
 # Run pnpm from inside frontend/, not with `--dir`: under corepack the pnpm version is chosen
 # from the working directory's package.json, and the repo root has none.

@@ -109,7 +109,36 @@ pipeline {
             }
             post { cleanup { cleanWorkspace() } }
         }
-        // stage('E2E'): spec 002 T7, behind lock('e2e-stack') (design §6.1, §6.3).
+        stage('E2E') {
+            agent { dockerfile { dir 'ci/images/e2e'; label 'docker'; args dockerArgs } }
+            // One compose stack at a time across all builds (AC-14). Waiting for the lock is
+            // bounded only by the 60-minute build timeout, not by the stage's own timeout.
+            options { lock('e2e-stack') }
+            environment {
+                CI = 'true'
+                // e2e.sh's CI mode: project senus-e2e, no host ports, network attach (design §6.3).
+                E2E_NETWORK_ATTACH = 'true'
+                // Chromium is installed by e2e.sh on each run, into a cache on agent_work.
+                PLAYWRIGHT_BROWSERS_PATH = '/home/jenkins/agent/caches/ms-playwright'
+            }
+            steps {
+                timeout(time: 15, unit: 'MINUTES') {
+                    sh 'bash ci/scripts/e2e.sh'
+                }
+            }
+            post {
+                always {
+                    junit allowEmptyResults: true, skipPublishingChecks: true,
+                        testResults: 'frontend/test-results/junit/e2e.xml'
+                }
+                failure {
+                    archiveArtifacts allowEmptyArchive: true,
+                        artifacts: 'frontend/playwright-report/**, frontend/test-results/artifacts/**'
+                }
+                // After `failure`, so the artefacts are archived before the workspace goes.
+                cleanup { cleanWorkspace() }
+            }
+        }
         // CD stages on main arrive with the deploy work (out of scope for spec 002).
     }
 }

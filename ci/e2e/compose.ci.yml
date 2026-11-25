@@ -1,0 +1,15 @@
+# CI-only override for the E2E stack (spec 002 design §6.3), layered on the root
+# docker-compose.yml by `ci/scripts/e2e.sh` when E2E_NETWORK_ATTACH=true.
+#
+# Jenkins shares the host's Docker engine, so a CI stack must not touch a developer's local
+# stack: e2e.sh also sets the project name to `senus-e2e` (not `senus`), and this file removes
+# the published host ports. The E2E stage container joins the stack's network and reaches `web`
+# by service name, so no host port is needed, and nothing collides with a local stack on
+# 3000/8000/5432.
+services:
+  db:
+    ports: !reset []
+  api:
+    ports: !reset []
+  web:
+    ports: !reset []
