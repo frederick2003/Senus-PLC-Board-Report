@@ -14,9 +14,8 @@ FROM ${PYTHON_IMAGE}
 
 COPY --from=uv /uv /usr/local/bin/uv
 
-# UV_LINK_MODE=copy: the cache (agent_work volume) and the venv (workspace) may not support
-# hardlinks between them, and uv would warn on every install.
+# uv's default link mode (hardlinks) is kept: the cache and the workspace's venv are both on
+# the agent_work volume, so installs from a warm cache link rather than copy.
 ENV HOME=/tmp \
     UV_PYTHON_DOWNLOADS=never \
-    UV_LINK_MODE=copy \
     PYTHONDONTWRITEBYTECODE=1

@@ -8,6 +8,8 @@
 // 60-minute build timeout bounds all waiting (AC-16).
 
 // Set by the Prepare stage, from the socket group ID the agent's entrypoint writes (design §6.1).
+// Prepare and the stages that use it may land on different `docker` agents, so every agent with
+// that label must share the host's socket group. Today there is one agent per host (design §3).
 def dockerArgs = ''
 
 // cleanWs() without deferred wipeout deletes the workspace before the stage ends, instead of
@@ -21,6 +23,8 @@ pipeline {
     options {
         timestamps()
         timeout(time: 60, unit: 'MINUTES')
+        // On every branch, as AC-14 asks. Revisit for main when CD stages arrive: a newer merge
+        // must not abort a deploy halfway through.
         disableConcurrentBuilds(abortPrevious: true)
         buildDiscarder(logRotator(numToKeepStr: '20'))
     }
@@ -37,7 +41,9 @@ pipeline {
             options { skipDefaultCheckout() }
             steps {
                 script {
-                    String gid = sh(returnStdout: true, script: 'cat /home/jenkins/agent/docker-gid').trim()
+                    // `|| true`, so a missing file reaches the error below instead of a bare cat failure.
+                    String gid = sh(returnStdout: true,
+                        script: 'cat /home/jenkins/agent/docker-gid 2>/dev/null || true').trim()
                     if (!(gid ==~ /\d+/)) {
                         error("docker-gid is '${gid}', not a group ID: is the agent's entrypoint running?")
                     }

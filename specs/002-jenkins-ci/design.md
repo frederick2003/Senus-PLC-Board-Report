@@ -167,7 +167,7 @@ pipeline {
     stage('Gates') {
       parallel {
         stage('Backend') {
-          agent { dockerfile { dir 'ci/images/backend'; label 'docker'; args DOCKER_ARGS } }
+          agent { dockerfile { dir 'ci/images/backend'; label 'docker'; args dockerArgs } }
           environment { TESTCONTAINERS_HOST_OVERRIDE = 'host.docker.internal' }
           steps {
             timeout(time: 15, unit: 'MINUTES') {   // execution only: starts after the executor is allocated
@@ -191,7 +191,7 @@ pipeline {
       }
     }
     stage('Images') {
-      agent { dockerfile { dir 'ci/images/docker'; label 'docker'; args DOCKER_ARGS } }
+      agent { dockerfile { dir 'ci/images/docker'; label 'docker'; args dockerArgs } }
       steps {
         timeout(time: 15, unit: 'MINUTES') {
           sh 'sh ci/scripts/build-images.sh'   // POSIX sh: docker:cli has no bash
@@ -200,7 +200,7 @@ pipeline {
       post { cleanup { cleanWorkspace() } }
     }
     stage('E2E') {
-      agent { dockerfile { dir 'ci/images/e2e'; label 'docker'; args DOCKER_ARGS } }
+      agent { dockerfile { dir 'ci/images/e2e'; label 'docker'; args dockerArgs } }
       options { lock('e2e-stack') }        // waiting for the lock is bounded only by the 60-min build timeout
       environment { CI = 'true'; E2E_NETWORK_ATTACH = 'true' }
       steps {
@@ -219,7 +219,7 @@ pipeline {
 }
 ```
 
-`DOCKER_ARGS` is a top-level constant:
+`dockerArgs` is a top-level Groovy variable, set by the Prepare stage:
 `-v /var/run/docker.sock:/var/run/docker.sock --group-add <socket gid> --add-host=host.docker.internal:host-gateway`
 
 - **Socket group ID:** the agent's entrypoint writes it to `/home/jenkins/agent/docker-gid`. A first `Prepare` stage on `label 'docker'` reads it once into a top-level Groovy variable, and later stages build their `args` from that variable. T2's smoke build proved this works (`--group-add 0`). On Docker Desktop the socket's group is 0, so `jenkins` and the stage containers join group `root`. This is within ADR-0002's accepted risk: anything that can reach the socket already controls the host's engine.
@@ -244,7 +244,7 @@ These are built through `agent { dockerfile }`, so the host's layer cache makes 
 - **`e2e`:** `node:24.22.3-trixie-slim`, plus the Docker CLI and compose plugin (pinned), plus the system libraries from `pnpm exec playwright install-deps chromium`, baked in. The browser binary itself is still installed by `e2e.sh` on each run, into a cache directory on the `agent_work` volume, so a fresh agent works with no extra step (AC-14).
 - **`docker`:** `docker:28.4.0-cli`, matching the host engine, with `ENTRYPOINT []`. With the image's own `docker-entrypoint.sh`, docker-workflow's `docker top` check that `cat` is running raced the entrypoint and logged a false `ERROR: The container started but didn't run the expected command`, although the stage ran fine (found in T6). It has no bash, so `build-images.sh` is POSIX `sh`.
 
-**Stage containers run as uid 1000 (found in T6).** docker-workflow starts every stage container as the agent's user, which has no passwd entry in these images, so each image sets `HOME=/tmp`. The frontend image prepares pnpm at build time into a world-readable `COREPACK_HOME=/opt/corepack`, because corepack can't download it at run time as uid 1000. Its `PNPM_VERSION` build argument must match `packageManager` in `frontend/package.json`, or the gate fails at its first pnpm call. The backend image sets `UV_PYTHON_DOWNLOADS=never`, so uv uses the image's Python 3.12.16, and `UV_LINK_MODE=copy`.
+**Stage containers run as uid 1000 (found in T6).** docker-workflow starts every stage container as the agent's user, which has no passwd entry in these images, so each image sets `HOME=/tmp`. The frontend image prepares pnpm at build time into a world-readable `COREPACK_HOME=/opt/corepack`, because corepack can't download it at run time as uid 1000. Its `PNPM_VERSION` build argument must match `packageManager` in `frontend/package.json`, or the gate fails at its first pnpm call. The backend image sets `UV_PYTHON_DOWNLOADS=never`, so uv uses the image's Python 3.12.16. uv keeps its default hardlink mode, because the cache and the venv are both on the `agent_work` volume.
 
 ### 6.3 E2E networking (AC-14)
 

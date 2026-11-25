@@ -5,7 +5,9 @@
 # `docker:<version>-cli` (Alpine, no bash). Nothing is pushed: that is CD, out of spec 002.
 #
 # IMAGE_TAG defaults to a fixed `ci`, so repeat builds replace the tag instead of piling up
-# images. Untagged layers are left to `docker image prune` (docs/runbooks/ci.md).
+# images. Concurrent builds overwrite it (last writer wins), so nothing may run `:ci` images:
+# this stage only proves the images build. E2E (T7) builds its own stack through compose.
+# Untagged layers are left to `docker image prune` (the CI runbook, spec 002 T10).
 set -eu
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
