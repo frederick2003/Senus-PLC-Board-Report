@@ -200,7 +200,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
 
 ## Track C: pipeline
 
-- [ ] **T6: Stage images and the Jenkinsfile (gates and images).**
+- [x] **T6: Stage images and the Jenkinsfile (gates and images).** (SEN-36)
   - `ci/images/{backend,frontend,docker}/Dockerfile`, pinned.
   - `ci/scripts/build-images.sh`.
   - `Jenkinsfile` per design §6.1, without E2E: options, parallel gates with `TESTCONTAINERS_HOST_OVERRIDE` and `--add-host`, Images stage, report publishing, execution timeouts inside `steps` plus the 60-minute pipeline timeout (design §6.1), no `skipDefaultCheckout()`, and `post { cleanup { cleanWs() } }` on each stage that has an `agent` (Backend, Frontend and Images). Do not add cleanup to the `Gates` parent stage, which has no agent or workspace.
@@ -212,6 +212,47 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - a forced pre-pytest timeout fails cleanly with no publish error;
   - timestamps in the log;
   - every stage's workspace on the `agent_work` volume is empty after the build.
+
+  _Evidence (25 Nov), Windows + Docker Desktop 28.4, PR #31:_
+  - **Images (NFR-2).**
+    - `ci/images/backend` is `python:3.12.16-slim-trixie` plus uv from `ghcr.io/astral-sh/uv:0.13.7`.
+    - `ci/images/frontend` is `node:24.22.3-trixie-slim`, with pnpm 10.10.0 prepared at build time.
+    - `ci/images/docker` is `docker:28.4.0-cli`.
+    - All tags are the same as spec 001's and the host engine's.
+  - **Local baseline at the same commit.** `backend-check.sh`: **37 passed**. `frontend-check.sh`: **14 passed**. `sh ci/scripts/build-images.sh` built `senus-api:ci` and `senus-web:ci`. Jenkins' declarative linter (`/pipeline-model-converter/validate`) accepted the `Jenkinsfile`.
+  - **Green builds (AC-11, AC-12, AC-13).**
+    - The branch build `feat/002-pipeline` #1 and the PR builds `PR-31` #1 and #2 are `SUCCESS`, every stage `Running on docker-agent`.
+    - The gates run in parallel (workspaces `senus_PR-31` and `senus_PR-31@2`, with interleaved timestamps).
+    - pytest ran **37 passed**, including the testcontainers integration tests, with no skips: `TESTCONTAINERS_HOST_OVERRIDE` and `--add-host` work from a stage container. Vitest ran **14 passed**.
+    - Images built both `runtime` targets.
+    - Every console line has a timestamp.
+  - **Reports (AC-15).**
+    - JUnit on the build: 51 tests (37 + 14), 0 failed, 0 skipped.
+    - Coverage `backend-coverage`: 98.21% of lines, as T5's local run. Coverage `frontend-coverage`: 97.87%.
+    - The commit has one check run from the App, `Jenkins` (`success`). There is no `Tests` or coverage run, because `skipPublishingChecks` works.
+  - **Failing test (throwaway PR #32, closed).** A deliberately failing backend test:
+    - pytest `1 failed, 37 passed`, and the build is `FAILURE`;
+    - JUnit records 1 failed of 52, and both coverage reports are still published;
+    - `Images` is skipped;
+    - the `Jenkins` check is `failure`, titled `Gates/Backend: …`, and its summary names the step `Gates / Backend / Backend / Shell Script` (AC-16, failing stage).
+  - **Forced timeout (throwaway PR #33, closed).** The Backend timeout was set to 20 s, and it fired during mypy, before pytest started.
+    - The log shows `Cancelling nested steps due to timeout`, then `Timeout has been exceeded`. Jenkins records the build as `ABORTED`. That is what the `timeout` step does.
+    - The `Jenkins` check concludes **`failure`**, titled `Gates/Backend: error in 'sh' step`, with the summary `Timeout has been exceeded`. So the stage is named (AC-16).
+    - junit and recordCoverage logged "no files found" and **didn't fail or change the result** (AC-15).
+  - **Workspaces (AC-16).** After every build, each `senus_PR-3x`, `@2` and `@tmp` directory under `/home/jenkins/agent/workspace` holds 0 entries. `docker ps -a` shows no stage, testcontainers or Ryuk containers left, and no anonymous volume dates from these builds.
+  - **Durations (for AC-20, not enforced here).**
+    - Branch build #1, the first run with empty dependency caches: **4 min 43 s**.
+    - `PR-31` #2, warm and building alone: **4 min 9 s**. The gates took 2 min 45 s (pytest about 1 min, the longest step) and Images 38 s.
+    - The uv cache is 181 MB and the pnpm store 754 MB.
+    - `PR-31` #1 took 10 min, because it ran alongside the two throwaway builds on the agent's 2 executors.
+  - **Deviations, recorded in design §6.1 and §6.2:**
+    1. **`docker:cli`'s entrypoint raced docker-workflow's `cat` check** and logged a false `ERROR: The container started but didn't run the expected command`. The stage still ran fine. The Images image sets `ENTRYPOINT []`, and the warm build has no `ERROR` line.
+    2. **Stage containers run as uid 1000 with no passwd entry.** The images set `HOME=/tmp`, and the frontend image prepares pnpm into a world-readable `COREPACK_HOME`.
+    3. **`build-images.sh` is POSIX `sh`,** because `docker:cli` (Alpine) has no bash.
+    4. **The design's `skipNoSourceCode` doesn't exist on the pinned Coverage plugin.** `sourceCodeRetention: 'NEVER'` is used instead, plus `enabledForFailure: true`, without which a failed stage's coverage is skipped.
+    5. **`cleanWs(deleteDirs: true, disableDeferredWipeout: true)`,** so the workspace is empty when the build ends, not later in the background.
+    6. **Dependency caches on `agent_work`** (`UV_CACHE_DIR`, `npm_config_store_dir`), set in the `Jenkinsfile`. Pruning them goes into `ci.md` (T10).
+  - **Process slip.** The two throwaway commits were made with `--no-verify`. The test file passes ruff in place, and CI's lint step passed on it before pytest ran. Neither commit was merged.
 - [ ] **T7: E2E stage.**
   - **Spike** design §6.3 first: network-attach from a stage container on Docker Desktop.
   - `ci/images/e2e/Dockerfile`.

@@ -22,7 +22,7 @@ The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 c
 | C-1 | Document catalogue `data-catalog.yaml` | Chore | SEN-20 | Not started |
 | C-2 | Docs skeletons (`assumptions`, `validation`, `metrics`) | Chore | SEN-21 | In progress (`ai-workflow.md` done) |
 | C-4 | Request Bedrock model access (Claude + embeddings) and set an AWS billing alarm. Founder step, from the Sprint 0 retro | Chore | SEN-28 | Not started |
-| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | T0–T3 and T5 merged (PRs #24–#28) (5/12). T4 (SEN-35) in review (PR #30) |
+| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | T0–T5 merged (PRs #24–#28, #30) (6/12). T6 (SEN-36) in review (PR #31) |
 
 ## Stretch
 
@@ -76,6 +76,12 @@ Extraction, metrics, auth implementation, any AWS resources or deploys, except t
     - `queue()` is lost at start-up;
     - each build leaves an extra `queued` check run, which T9 must account for.
   - The founder chose to document `down -v` for job changes rather than add a seed job.
+- **Wed 25 Nov (later):** T4 merged (PR #30). T6 (SEN-36) implemented and PR #31 opened.
+  - The real `Jenkinsfile`: Prepare, then the Backend and Frontend gates in parallel, then Images, each in a pinned stage image.
+  - Green on the first build. 37 + 14 tests, the same as local, with the testcontainers integration tests running from a stage container. Two coverage reports, and still a single `Jenkins` check.
+  - Throwaway PRs proved the red paths. A failing test turns the check red with its report published. A forced timeout before pytest names the stage, with no publish error.
+  - Warm build 4 min 9 s.
+  - Gotchas recorded in design §6.1 and §6.2: `docker:cli`'s entrypoint raced docker-workflow's check, and stage containers run as uid 1000 with no `HOME`.
 - **Thu 26 Nov:**
 - **Fri 27 Nov:**
 - **Sat 28 Nov:**
