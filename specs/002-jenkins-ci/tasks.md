@@ -335,6 +335,15 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
        The stale container kept running, disconnected, as intended.
     2. **The post-teardown is in `finally`,** so it runs even if JUnit publishing throws. `PR-34` #10 `SUCCESS`, with the teardown logged.
     3. **The design §6.1 sketch now matches the `Jenkinsfile`.**
+  - **CodeRabbit full review on #34 (2 more minor findings, both fixed):**
+    1. **A failed `down` was discarded (`|| true`),** so a run whose tests passed could exit 0 with a leaked stack, and the pre-clean could start on top of leftovers.
+       - After each `down`, `e2e.sh` now checks that project `senus`/`senus-e2e` has no containers or volumes left, and in CI mode no network.
+       - A failed pre-clean stops before `up`. A failed final teardown fails the run, and an earlier failure keeps its own exit code. An absent stack is still a no-op.
+       - To check it, a volume labelled with the project, which `down -v` can't remove, stood in for a failed removal:
+         - **local:** `1 passed`, then `teardown failed: project senus still has … t7-fake-leftover`, so exit 1;
+         - **CI (`PR-34` #14):** `clean failed: the previous senus-e2e stack couldn't be removed: t7-fake-leftover`, before `up`. Both teardowns reported it, and the `Jenkins` check is `failure` (`E2E: error in 'sh' step`).
+       - On the normal path (`PR-34` #13) the build is `SUCCESS`, with no false leftovers.
+    2. **Artefacts were lost on a timeout.** A timeout leaves the build `ABORTED`, so the `failure` block didn't archive them before `cleanWs`. They are now archived on `unsuccessful` (FAILURE or ABORTED). Design sketch updated.
 
 ## Track D: merge gate and docs
 
