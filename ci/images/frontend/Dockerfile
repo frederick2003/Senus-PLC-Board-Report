@@ -19,9 +19,9 @@ ENV COREPACK_HOME=/opt/corepack \
 
 RUN set -eux; \
     corepack enable; \
-    corepack prepare "pnpm@${PNPM_VERSION}"; \
-    chmod -R a+rX "${COREPACK_HOME}"; \
-    pnpm --version
+    corepack prepare "pnpm@${PNPM_VERSION}" --activate; \
+    test "$(pnpm --version)" = "${PNPM_VERSION}"; \
+    chmod -R a+rX "${COREPACK_HOME}"
 
 # Set after the build step, so `corepack prepare` above still runs with root's HOME.
 ENV HOME=/tmp

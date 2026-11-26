@@ -161,3 +161,25 @@ How AI tools were used to build this project: what each was asked, what was kept
 - **Gotchas:**
   - A stage `timeout` leaves the build `ABORTED` in Jenkins, but the GitHub check reads `failure`.
   - The warm-build time has to be measured on a build that runs alone. With 2 executors, concurrent builds stretch each other (10 min against 4).
+
+### 25–26 Nov 2026: Spec 002 T7, the E2E stage (SEN-37)
+
+- **Asked:** begin T7 once #31 had merged.
+- **Agents:** Claude Code alone, in the main checkout.
+- **Kept, with evidence:**
+  - The spike in design §6.3 was run outside Jenkins first. A container shaped like a stage container attached itself by `$HOSTNAME` and reached `web:3000`.
+  - Then the CI mode in `e2e.sh`, the e2e stage image and the E2E stage.
+  - The first Jenkins build was green.
+  - Lock queueing, a fresh-agent browser install and the database-stop failure path were each shown in real builds.
+- **Changed during implementation:**
+  - **A separate project name and no host ports in CI.** The agent noticed that `down -v` on the fixed `senus` project would delete a developer's local database on the shared engine, so this was proposed and adopted.
+  - **`-f` flags instead of `COMPOSE_FILE`.** The spike failed on Windows, because that variable's separator differs.
+  - **`check-yaml` split** to accept Compose's `!reset` tag in one file only.
+  - **pnpm `--activate`.** Noticed when `pnpm --version` printed 12.23.0 in a pnpm 10 image.
+- **Found by testing, not by review:**
+  - An aborted build left the whole stack behind. The design assumed `e2e.sh`'s trap runs on abort, and it doesn't under docker-workflow.
+  - Fixed with a teardown from `post { always }`, and re-tested with a second abort.
+- **Human decisions:** the founder merged #31 and asked for T7 to begin. The project-name change was the agent's call, recorded as a design deviation for review.
+- **Gotchas:**
+  - A native Windows PostgreSQL service holds host port 5432, so local `e2e.sh` runs need `DB_PORT=55432`.
+  - A push before the PR exists starts a branch build as well as the PR build. That gave a natural two-builds-at-once check.

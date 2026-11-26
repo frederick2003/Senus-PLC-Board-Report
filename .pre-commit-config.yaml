@@ -24,6 +24,13 @@ repos:
       - id: check-added-large-files
       - id: check-merge-conflict
       - id: check-yaml
+        exclude: ^ci/e2e/compose\.ci\.yml$
+      # Compose override files use Compose's own YAML tags (`!reset`), which a strict load
+      # rejects. `--unsafe` only checks their syntax, and only these files get it.
+      - id: check-yaml
+        name: check yaml (compose tags, syntax only)
+        args: [--unsafe]
+        files: ^ci/e2e/compose\.ci\.yml$
       - id: end-of-file-fixer
 
   - repo: https://github.com/gitleaks/gitleaks

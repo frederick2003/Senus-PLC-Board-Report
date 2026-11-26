@@ -265,7 +265,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
     - **Left as is:** the frontend image's `PNPM_VERSION` duplicates `packageManager`. A mismatch fails loudly at the first pnpm call, and reading the version from the repo would need the whole repo as the build context.
     - **Check build (`PR-31` #4): `SUCCESS` in 2 min 34 s,** 37 and 14 tests, and the workspaces are empty. Build #3 ended `NOT_BUILT`, because #4's push aborted it: `abortPrevious` behaved as AC-14 describes.
   - **Process slip.** The two throwaway commits were made with `--no-verify`. The test file passes ruff in place, and CI's lint step passed on it before pytest ran. Neither commit was merged.
-- [ ] **T7: E2E stage.**
+- [x] **T7: E2E stage.** (SEN-37)
   - **Spike** design §6.3 first: network-attach from a stage container on Docker Desktop.
   - `ci/images/e2e/Dockerfile`.
   - The `e2e.sh` CI mode (`E2E_NETWORK_ATTACH=true`, container ID from `$HOSTNAME` inside the stage container).
@@ -277,6 +277,74 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - stopping the database mid-run produces artefacts with `playwright-report/` and a trace;
   - nothing is left in `docker ps -a` / `docker volume ls`;
   - a local `bash ci/scripts/e2e.sh` still passes.
+
+  _Evidence (25–26 Nov), Windows + Docker Desktop 28.4, PR #34:_
+  - **Spike (design §6.3): network attach works, so no fallback.** A `docker:28.4.0-cli` container, started the way docker-workflow starts stage containers (`-u 1000:1000`, the socket mounted, `--group-add 0`), did the following:
+    - its `$HOSTNAME` (`b350276e9d8b`) matched its own ID in `docker ps --no-trunc`;
+    - it attached itself to `senus-e2e_default`;
+    - it fetched `http://web:3000` (`<title>Senus PLC Board Report</title>`) and `http://api:8000/health` (`{"status":"ok"}`);
+    - it detached.
+
+    In Jenkins, every E2E stage logged the ID it attached (for example `35bce5c7487c`), and Playwright passed on `http://web:3000`.
+  - **Image.** `ci/images/e2e` is `node:24.22.3-trixie-slim` with pnpm 10.10.0, `docker-ce-cli 5:28.4.0`, buildx 0.39.1, compose 5.8.0, and Playwright 1.65.1's Chromium system libraries. As uid 1000: Docker 28.4.0, Compose v5.8.0, bash 5.2.
+  - **Green (AC-14).**
+    - `PR-34` #1: the gates gave 37 + 14 tests, Images ran, and E2E gave `1 passed`. JUnit shows 52 tests.
+    - Teardown ran in order: disconnect, then `down -v`, then the lock released.
+    - A warm full pipeline (`PR-34` #4) took **2 min 23 s**.
+  - **Two builds at once, second waits on the lock (AC-14).** One push started branch build `feat/002-e2e` #2 and `PR-34` #1 together (the PR opened while the branch build ran).
+    - The branch build held `e2e-stack` from 23:36:07.
+    - `PR-34` #1 logged "locked by … feat/002-e2e #2 … added into queue at position 0" at 23:36:42, and got the lock at 23:39:36.
+    - Its `Timeout set to expire in 15 min` came at 23:39:49, after the lock, so the 3-minute wait didn't count against the timeout.
+    - The lock was taken before the stage's agent, so no executor was held while waiting. Both builds were green.
+  - **Fresh agent (AC-14).** The branch build found an empty `PLAYWRIGHT_BROWSERS_PATH`. It downloaded Chrome for Testing 159 and the headless shell itself in about 1 min 45 s (700 MB cache). Later runs install in about 1.4 s.
+  - **Database stopped mid-run (`PR-34` #2, AC-16).** A watcher ran `docker stop senus-e2e-db-1` as soon as `senus-e2e-web-1` turned healthy.
+    - Playwright: `Received string: "API: unavailable"` on the first run and both retries, so `1 failed`.
+    - The trap printed `compose ps` and the logs (`503 (database_unavailable)`), then tore the stack down.
+    - **31 artefacts** were archived, including `frontend/playwright-report/index.html` and `frontend/test-results/artifacts/…-retry1/trace.zip`, plus screenshots.
+    - JUnit records 1 failure. The `Jenkins` check is `failure`, titled `E2E: …`.
+  - **Aborted build (`PR-34` #3, then #5, AC-14).**
+    - **#3 found a design gap.** It was aborted during `pnpm install`, while the stack was up, and left `senus-e2e-{db,api,web}`, `senus-e2e_pgdata` and `senus-e2e_default` behind. The abort kills the `docker exec`'d shell, and docker-workflow then stops the stage container, so bash never runs its EXIT trap.
+    - The fix is `e2e.sh teardown`, from the stage's `post { always }` (design §6.4).
+    - **#5,** aborted at the same point (23:54:52): "Aborted by Admin", then at 23:54:55 `teardown only`, then disconnect, then all 3 containers, the volume and the network removed, and only then the lock released.
+    - After a normal run (#4), the post-teardown is a no-op of about 3 s.
+  - **Nothing left over.** After every build, `docker ps -a`, `docker volume ls` and `docker network ls` show no `senus-e2e` item. The `senus_PR-34*` and `senus_feat_002-e2e*` workspaces hold 0 entries.
+  - **Local mode unchanged.** `bash ci/scripts/e2e.sh`: project `senus`, base URL `http://127.0.0.1:3000`, `1 passed`, torn down, `.env` removed. It was run with `DB_PORT=55432`, because a native Windows PostgreSQL service holds host port 5432 on this machine. `e2e.sh teardown` exits 0, and an unknown argument exits 2.
+  - **Deviations, recorded in design §2, §4, §6.1–§6.4:**
+    1. **A separate compose project and no host ports in CI.** A CI run on project `senus` would `down -v` a developer's local stack on the shared engine. `ci/e2e/compose.ci.yml` uses `ports: !reset []`. The files are passed with `-f`, because `COMPOSE_FILE`'s separator differs on Windows. The `check-yaml` hook checks that file for syntax only (`--unsafe`), because it rejects `!reset`.
+    2. **Teardown from `post`** (see #3 above).
+    3. **`e2e-stack` declared in `casc.yaml`,** as design §4 listed. It wasn't there before T7. It is applied with a controller rebuild, not `down -v`, because no job changed.
+    4. **pnpm is `--activate`d in both Node stage images.** Before, corepack's default (pnpm 12.23.0) was also downloaded into the T6 frontend image. The build now fails unless `pnpm --version` equals `PNPM_VERSION`.
+    5. The disconnect runs only if the network still exists, so the post-teardown after a normal run shows no false "network not found" error.
+  - **`/code-review` follow-ups (2 important, 5 nits):**
+    - **Fixed (important):**
+      - **A stack left by a crashed build** (where `post` couldn't run) would be reused. CI mode now runs `down` before `up`. Checked in `PR-34` #8: a `senus-e2e` stack was started by hand, and the build's `clean` step removed its 3 containers, volume, network and images, then passed on a fresh stack.
+      - **A failing teardown would have skipped JUnit.** JUnit now publishes first.
+    - **Fixed (nits):**
+      - The post-teardown has its own 5-minute timeout, so it can't hold the lock for up to the build timeout.
+      - `e2e.sh teardown` is CI-mode only. Locally it would have deleted the `senus` database, and it now exits 2 with an explanation.
+      - CI-mode `down` adds `--rmi local`, so the `senus-e2e-*` images no longer pile up. The build cache stays: the next `up --build` was healthy in about 35 s.
+      - The e2e image comment says exactly what is pinned. Debian packages follow the base's repo, as in the agent image.
+    - **No action:** the reviewer ran before the docs commit; the spec updates are in this PR.
+    - **Check builds:** `PR-34` #7 and #8 `SUCCESS`; a local `e2e.sh` still gives `1 passed`.
+  - **CodeRabbit follow-ups on #34 (3 minor findings, all fixed):**
+    1. **A dead build's stage container, still attached, kept the network alive through every later `down`.** The pre-clean now force-disconnects anything still attached and removes the network. Checked in `PR-34` #11 with a leftover stack plus a stand-in stage container (`t7-stale-stage`) attached:
+       - `down` → "Network senus-e2e_default Resource is still in use";
+       - `disconnect --force … t7-stale-stage`, then `network rm`;
+       - a fresh network, `1 passed`, and the network removed at teardown.
+
+       The stale container kept running, disconnected, as intended.
+    2. **The post-teardown is in `finally`,** so it runs even if JUnit publishing throws. `PR-34` #10 `SUCCESS`, with the teardown logged.
+    3. **The design §6.1 sketch now matches the `Jenkinsfile`.**
+  - **CodeRabbit full review on #34 (2 more minor findings, both fixed):**
+    1. **A failed `down` was discarded (`|| true`),** so a run whose tests passed could exit 0 with a leaked stack, and the pre-clean could start on top of leftovers.
+       - After each `down`, `e2e.sh` now checks that project `senus`/`senus-e2e` has no containers or volumes left, and in CI mode no network.
+       - A failed pre-clean stops before `up`. A failed final teardown fails the run, and an earlier failure keeps its own exit code. An absent stack is still a no-op.
+       - To check it, a volume labelled with the project, which `down -v` can't remove, stood in for a failed removal:
+         - **local:** `1 passed`, then `teardown failed: project senus still has … t7-fake-leftover`, so exit 1;
+         - **CI (`PR-34` #14):** `clean failed: the previous senus-e2e stack couldn't be removed: t7-fake-leftover`, before `up`. Both teardowns reported it, and the `Jenkins` check is `failure` (`E2E: error in 'sh' step`).
+       - On the normal path (`PR-34` #13) the build is `SUCCESS`, with no false leftovers.
+       - **Follow-up (CodeRabbit on the fix):** a Docker listing that fails (an unreachable engine) no longer looks like an empty stack. `stack_leftovers` returns an error, the pre-clean stops, and the teardown reports `teardown unverified` and fails the run, keeping an earlier failure's code and still removing a generated `.env`. Checked locally with `DOCKER_HOST=tcp://127.0.0.1:1`: `teardown unverified: couldn't list project senus's resources`, exit 1, `.env` removed. A normal local run still gives `1 passed`, exit 0.
+    2. **Artefacts were lost on a timeout.** A timeout leaves the build `ABORTED`, so the `failure` block didn't archive them before `cleanWs`. They are now archived on `unsuccessful` (FAILURE or ABORTED). Design sketch updated.
 
 ## Track D: merge gate and docs
 

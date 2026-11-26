@@ -87,6 +87,12 @@ unclassified:
   gitHubPluginConfig:
     hookSecretConfigs:
       - credentialsId: "github-webhook-secret"
+  # The E2E stage's lock (AC-14, design §6.4): one compose stack at a time across all builds.
+  # Declared, so it shows on the Lockable Resources page even while no build holds it.
+  lockableResourcesManager:
+    declaredResources:
+      - name: "e2e-stack"
+        description: "The E2E compose stack (spec 002 AC-14): one build's E2E stage at a time"
 
 jobs:
   # Adding, removing or renaming a job needs `down -v` (design §4).

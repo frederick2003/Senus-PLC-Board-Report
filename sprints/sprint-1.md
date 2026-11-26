@@ -22,7 +22,7 @@ The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 c
 | C-1 | Document catalogue `data-catalog.yaml` | Chore | SEN-20 | Not started |
 | C-2 | Docs skeletons (`assumptions`, `validation`, `metrics`) | Chore | SEN-21 | In progress (`ai-workflow.md` done) |
 | C-4 | Request Bedrock model access (Claude + embeddings) and set an AWS billing alarm. Founder step, from the Sprint 0 retro | Chore | SEN-28 | Not started |
-| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | T0–T5 merged (PRs #24–#28, #30) (6/12). T6 (SEN-36) in review (PR #31) |
+| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | T0–T6 merged (PRs #24–#28, #30, #31) (7/12). T7 (SEN-37) in review (PR #34) |
 
 ## Stretch
 
@@ -82,6 +82,15 @@ Extraction, metrics, auth implementation, any AWS resources or deploys, except t
   - Throwaway PRs proved the red paths. A failing test turns the check red with its report published. A forced timeout before pytest names the stage, with no publish error.
   - Warm build 4 min 9 s.
   - Gotchas recorded in design §6.1 and §6.2: `docker:cli`'s entrypoint raced docker-workflow's check, and stage containers run as uid 1000 with no `HOME`.
+- **Wed 25 Nov (late):** T6 merged (PR #31). T7 (SEN-37) implemented and PR #34 opened.
+  - The E2E stage runs Playwright from a stage container attached to the stack's network. The spike in design §6.3 worked first time, so no fallback was needed.
+  - CI now uses its own compose project (`senus-e2e`) with no host ports, so it can't wipe a local `senus` stack on the shared Docker engine.
+  - Verified:
+    - two builds queued on the `e2e-stack` lock, with the wait outside the timeout;
+    - a fresh agent downloads Chromium itself;
+    - stopping the database gives a red check with the report and a trace archived.
+  - **Found:** an aborted build skipped `e2e.sh`'s trap and left the stack behind. A `post` teardown now removes it, checked with a second abort.
+  - Warm full pipeline: 2 min 23 s.
 - **Thu 26 Nov:**
 - **Fri 27 Nov:**
 - **Sat 28 Nov:**
