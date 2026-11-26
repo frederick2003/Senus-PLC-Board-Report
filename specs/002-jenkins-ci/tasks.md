@@ -326,6 +326,15 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
       - The e2e image comment says exactly what is pinned. Debian packages follow the base's repo, as in the agent image.
     - **No action:** the reviewer ran before the docs commit; the spec updates are in this PR.
     - **Check builds:** `PR-34` #7 and #8 `SUCCESS`; a local `e2e.sh` still gives `1 passed`.
+  - **CodeRabbit follow-ups on #34 (3 minor findings, all fixed):**
+    1. **A dead build's stage container, still attached, kept the network alive through every later `down`.** The pre-clean now force-disconnects anything still attached and removes the network. Checked in `PR-34` #11 with a leftover stack plus a stand-in stage container (`t7-stale-stage`) attached:
+       - `down` → "Network senus-e2e_default Resource is still in use";
+       - `disconnect --force … t7-stale-stage`, then `network rm`;
+       - a fresh network, `1 passed`, and the network removed at teardown.
+
+       The stale container kept running, disconnected, as intended.
+    2. **The post-teardown is in `finally`,** so it runs even if JUnit publishing throws. `PR-34` #10 `SUCCESS`, with the teardown logged.
+    3. **The design §6.1 sketch now matches the `Jenkinsfile`.**
 
 ## Track D: merge gate and docs
 
