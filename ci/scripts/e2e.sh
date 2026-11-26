@@ -73,12 +73,14 @@ if [[ ! -f .env ]]; then
 fi
 
 # Prints whatever is left of the stack (container, volume and, in CI mode, network IDs), so a
-# `down` that failed is caught instead of discarded. Empty output means the stack is gone.
+# `down` that failed is caught instead of discarded. Empty output means the stack is gone. Returns
+# non-zero if Docker can't be asked (an unreachable engine would otherwise look like an empty
+# stack), and callers treat that as a failed check.
 stack_leftovers() {
-    docker ps -aq --filter "label=com.docker.compose.project=${project}" || true
-    docker volume ls -q --filter "label=com.docker.compose.project=${project}" || true
+    docker ps -aq --filter "label=com.docker.compose.project=${project}" || return 1
+    docker volume ls -q --filter "label=com.docker.compose.project=${project}" || return 1
     if [[ -n "${stack_network}" ]]; then
-        docker network ls -q --filter "name=^${stack_network}\$" || true
+        docker network ls -q --filter "name=^${stack_network}\$" || return 1
     fi
 }
 
@@ -106,14 +108,18 @@ cleanup() {
     "${compose[@]}" "${down_args[@]}" || true
     # A failed teardown must not pass: it fails a run whose tests passed, and keeps the exit code
     # of one that already failed. With no stack to remove, there is nothing left and this passes.
-    local leftovers
-    leftovers="$(stack_leftovers)"
-    if [[ -n "${leftovers}" ]]; then
+    local leftovers teardown_ok=true
+    if ! leftovers="$(stack_leftovers)"; then
+        echo "==> [e2e] teardown unverified: couldn't list project ${project}'s resources" \
+            "(is Docker reachable?)" >&2
+        teardown_ok=false
+    elif [[ -n "${leftovers}" ]]; then
         echo "==> [e2e] teardown failed: project ${project} still has" \
             "$(echo "${leftovers}" | wc -l) container(s), volume(s) or network(s): ${leftovers//$'\n'/ }" >&2
-        if [[ ${exit_code} -eq 0 ]]; then
-            exit_code=1
-        fi
+        teardown_ok=false
+    fi
+    if [[ "${teardown_ok}" == false && ${exit_code} -eq 0 ]]; then
+        exit_code=1
     fi
     if [[ "${created_env}" == true ]]; then
         rm -f .env
@@ -143,8 +149,12 @@ if [[ "${network_attach}" == true ]]; then
         done
         run_step "clean" docker network rm "${stack_network}" || true
     fi
-    # Don't start on top of anything that couldn't be removed.
-    leftovers="$(stack_leftovers)"
+    # Don't start on top of anything that couldn't be removed, or that couldn't be checked.
+    if ! leftovers="$(stack_leftovers)"; then
+        echo "==> [e2e] clean unverified: couldn't list project ${project}'s resources" \
+            "(is Docker reachable?)" >&2
+        exit 1
+    fi
     if [[ -n "${leftovers}" ]]; then
         echo "==> [e2e] clean failed: the previous ${project} stack couldn't be removed:" \
             "${leftovers//$'\n'/ }" >&2

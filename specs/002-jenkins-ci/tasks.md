@@ -343,6 +343,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
          - **local:** `1 passed`, then `teardown failed: project senus still has … t7-fake-leftover`, so exit 1;
          - **CI (`PR-34` #14):** `clean failed: the previous senus-e2e stack couldn't be removed: t7-fake-leftover`, before `up`. Both teardowns reported it, and the `Jenkins` check is `failure` (`E2E: error in 'sh' step`).
        - On the normal path (`PR-34` #13) the build is `SUCCESS`, with no false leftovers.
+       - **Follow-up (CodeRabbit on the fix):** a Docker listing that fails (an unreachable engine) no longer looks like an empty stack. `stack_leftovers` returns an error, the pre-clean stops, and the teardown reports `teardown unverified` and fails the run, keeping an earlier failure's code and still removing a generated `.env`. Checked locally with `DOCKER_HOST=tcp://127.0.0.1:1`: `teardown unverified: couldn't list project senus's resources`, exit 1, `.env` removed. A normal local run still gives `1 passed`, exit 0.
     2. **Artefacts were lost on a timeout.** A timeout leaves the build `ABORTED`, so the `failure` block didn't archive them before `cleanWs`. They are now archived on `unsuccessful` (FAILURE or ABORTED). Design sketch updated.
 
 ## Track D: merge gate and docs
