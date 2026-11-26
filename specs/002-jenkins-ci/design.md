@@ -221,7 +221,7 @@ pipeline {
             timeout(time: 5, unit: 'MINUTES') { sh 'bash ci/scripts/e2e.sh teardown' }
           }
         } }
-        failure { archiveArtifacts allowEmptyArchive: true, artifacts: 'frontend/playwright-report/**, frontend/test-results/artifacts/**' }
+        unsuccessful { archiveArtifacts allowEmptyArchive: true, artifacts: 'frontend/playwright-report/**, frontend/test-results/artifacts/**' }
         cleanup { cleanWorkspace() }   // after archiveArtifacts, so artefacts are kept first
       }
     }

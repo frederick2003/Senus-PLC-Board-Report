@@ -43,11 +43,13 @@ run_step() {
 }
 
 network_attach="${E2E_NETWORK_ATTACH:-false}"
+project=senus
 compose=(docker compose)
 down_args=(down -v --remove-orphans)
 stack_network=""
 if [[ "${network_attach}" == true ]]; then
-    compose=(docker compose -p senus-e2e -f docker-compose.yml -f ci/e2e/compose.ci.yml)
+    project=senus-e2e
+    compose=(docker compose -p "${project}" -f docker-compose.yml -f ci/e2e/compose.ci.yml)
     # Also remove the stack's own built images, or every CI build leaves the last ones dangling
     # on the shared engine. The build cache is separate, so the next build is still warm.
     down_args+=(--rmi local)
@@ -69,6 +71,16 @@ if [[ ! -f .env ]]; then
     cp .env.example .env
     created_env=true
 fi
+
+# Prints whatever is left of the stack (container, volume and, in CI mode, network IDs), so a
+# `down` that failed is caught instead of discarded. Empty output means the stack is gone.
+stack_leftovers() {
+    docker ps -aq --filter "label=com.docker.compose.project=${project}" || true
+    docker volume ls -q --filter "label=com.docker.compose.project=${project}" || true
+    if [[ -n "${stack_network}" ]]; then
+        docker network ls -q --filter "name=^${stack_network}\$" || true
+    fi
+}
 
 attached=false
 cleanup() {
@@ -92,6 +104,17 @@ cleanup() {
     echo
     echo "==> [e2e] teardown: ${compose[*]} ${down_args[*]}"
     "${compose[@]}" "${down_args[@]}" || true
+    # A failed teardown must not pass: it fails a run whose tests passed, and keeps the exit code
+    # of one that already failed. With no stack to remove, there is nothing left and this passes.
+    local leftovers
+    leftovers="$(stack_leftovers)"
+    if [[ -n "${leftovers}" ]]; then
+        echo "==> [e2e] teardown failed: project ${project} still has" \
+            "$(echo "${leftovers}" | wc -l) container(s), volume(s) or network(s): ${leftovers//$'\n'/ }" >&2
+        if [[ ${exit_code} -eq 0 ]]; then
+            exit_code=1
+        fi
+    fi
     if [[ "${created_env}" == true ]]; then
         rm -f .env
     fi
@@ -119,6 +142,13 @@ if [[ "${network_attach}" == true ]]; then
             run_step "clean" docker network disconnect --force "${stack_network}" "${stale}" || true
         done
         run_step "clean" docker network rm "${stack_network}" || true
+    fi
+    # Don't start on top of anything that couldn't be removed.
+    leftovers="$(stack_leftovers)"
+    if [[ -n "${leftovers}" ]]; then
+        echo "==> [e2e] clean failed: the previous ${project} stack couldn't be removed:" \
+            "${leftovers//$'\n'/ }" >&2
+        exit 1
     fi
 fi
 

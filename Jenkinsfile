@@ -144,11 +144,12 @@ pipeline {
                         }
                     }
                 }
-                failure {
+                unsuccessful {
                     archiveArtifacts allowEmptyArchive: true,
                         artifacts: 'frontend/playwright-report/**, frontend/test-results/artifacts/**'
                 }
-                // After `failure`, so the artefacts are archived before the workspace goes.
+                // `unsuccessful` covers FAILURE and ABORTED (a timeout aborts). `cleanup` runs
+                // after it, so the artefacts are archived before the workspace goes.
                 cleanup { cleanWorkspace() }
             }
         }
