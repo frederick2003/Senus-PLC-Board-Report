@@ -108,9 +108,18 @@ fi
 
 if [[ "${network_attach}" == true ]]; then
     # A stack left by a build that died without running `post` must not be reused: stale
-    # containers and database. Tolerate failure: a dead container still attached to the network
-    # keeps `down` from removing the network, and `up` can reuse that network.
+    # containers and database. Tolerate failure, because of the case below.
     run_step "clean" "${compose[@]}" "${down_args[@]}" || true
+    # If that build's agent died, its stage container may still be running and attached, which
+    # keeps `down` (now and in every later run) from removing the network. Under the e2e-stack
+    # lock only this build attaches, and the stack's own containers are gone, so anything still
+    # attached is stale: disconnect it (never stop it) and remove the network.
+    if docker network inspect "${stack_network}" > /dev/null 2>&1; then
+        for stale in $(docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' "${stack_network}"); do
+            run_step "clean" docker network disconnect --force "${stack_network}" "${stale}" || true
+        done
+        run_step "clean" docker network rm "${stack_network}" || true
+    fi
 fi
 
 run_step "stack" "${compose[@]}" up -d --build --wait

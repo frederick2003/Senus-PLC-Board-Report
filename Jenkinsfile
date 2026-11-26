@@ -128,15 +128,20 @@ pipeline {
             }
             post {
                 always {
-                    // JUnit first, so a failing teardown can't skip the test report.
-                    junit allowEmptyResults: true, skipPublishingChecks: true,
-                        testResults: 'frontend/test-results/junit/e2e.xml'
-                    // An abort or timeout kills e2e.sh before its own trap tears the stack down,
-                    // so tear it down again here, still inside the stage and under the lock.
-                    // After a normal run there is nothing left and this is a no-op. Its own
-                    // timeout, so a hung teardown can't hold the lock for the whole build timeout.
-                    timeout(time: 5, unit: 'MINUTES') {
-                        sh 'bash ci/scripts/e2e.sh teardown'
+                    script {
+                        try {
+                            // JUnit first, so a failing teardown can't skip the test report.
+                            junit allowEmptyResults: true, skipPublishingChecks: true,
+                                testResults: 'frontend/test-results/junit/e2e.xml'
+                        } finally {
+                            // An abort or timeout kills e2e.sh before its own trap tears the stack
+                            // down, so tear it down again here, inside the stage and under the
+                            // lock, even if publishing threw. After a normal run it is a no-op.
+                            // Its own timeout, so a hung teardown can't hold the lock for long.
+                            timeout(time: 5, unit: 'MINUTES') {
+                                sh 'bash ci/scripts/e2e.sh teardown'
+                            }
+                        }
                     }
                 }
                 failure {

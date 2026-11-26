@@ -214,10 +214,13 @@ pipeline {
         }
       }
       post {
-        always  {
-          sh 'bash ci/scripts/e2e.sh teardown'   // an abort or timeout skips e2e.sh's own trap (§6.4)
-          junit allowEmptyResults: true, skipPublishingChecks: true, testResults: 'frontend/test-results/junit/e2e.xml'
-        }
+        always  { script {
+          try {       // JUnit first, so a failing teardown can't skip the report
+            junit allowEmptyResults: true, skipPublishingChecks: true, testResults: 'frontend/test-results/junit/e2e.xml'
+          } finally { // an abort or timeout skips e2e.sh's own trap (§6.4); bounded so it can't hold the lock
+            timeout(time: 5, unit: 'MINUTES') { sh 'bash ci/scripts/e2e.sh teardown' }
+          }
+        } }
         failure { archiveArtifacts allowEmptyArchive: true, artifacts: 'frontend/playwright-report/**, frontend/test-results/artifacts/**' }
         cleanup { cleanWorkspace() }   // after archiveArtifacts, so artefacts are kept first
       }
@@ -275,7 +278,7 @@ Local runs, where the variable is unset, behave exactly as before: project `senu
 
 The agent has 2 executors, so one build's two gate stages run at the same time. `disableConcurrentBuilds(abortPrevious: true)` keeps each branch to one build at a time: a newer push aborts the older build. Across branches, only one build can hold `lock('e2e-stack')`, so E2E compose stacks never overlap. JCasC declares the resource (§4). The lock is taken before the stage's agent is allocated, so a waiting build holds no executor, and its 15-minute timeout starts only after it has the lock. The lock is held only for the E2E stage, so other builds' gates and image builds carry on meanwhile.
 
-**An aborted build doesn't run `e2e.sh`'s trap (found in T7).** The design assumed the trap tears the stack down on abort. It doesn't. An abort, or a timeout inside `steps`, kills the `docker exec`'d shell, and docker-workflow then stops the stage container, so bash never gets to run its EXIT trap. In T7 this left the `senus-e2e` containers, volume and network behind. The E2E stage's `post { always }` therefore runs `bash ci/scripts/e2e.sh teardown`, which only disconnects and runs `down -v`. It runs inside the still-live stage container, before the lock is released. After a normal run there is nothing left, and it is a no-op of about 3 s. It runs after JUnit is published, with its own 5-minute timeout, so it can neither hide the report nor hold the lock for long. If the controller or agent dies, `post` never runs, so every CI run also removes any leftover `senus-e2e` stack before its own `up`. In CI mode, `down` adds `--rmi local`, so the stack's built images don't pile up on the shared engine; the build cache is kept. `e2e.sh teardown` refuses to run outside CI mode, because locally it would delete the `senus` stack's database.
+**An aborted build doesn't run `e2e.sh`'s trap (found in T7).** The design assumed the trap tears the stack down on abort. It doesn't. An abort, or a timeout inside `steps`, kills the `docker exec`'d shell, and docker-workflow then stops the stage container, so bash never gets to run its EXIT trap. In T7 this left the `senus-e2e` containers, volume and network behind. The E2E stage's `post { always }` therefore runs `bash ci/scripts/e2e.sh teardown`, which only disconnects and runs `down -v`. It runs inside the still-live stage container, before the lock is released. After a normal run there is nothing left, and it is a no-op of about 3 s. It runs after JUnit is published, with its own 5-minute timeout, so it can neither hide the report nor hold the lock for long. If the controller or agent dies, `post` never runs, so every CI run also removes any leftover `senus-e2e` stack before its own `up`. If the dead build's stage container is still running and attached, it would keep the network alive through every later `down`. So the pre-clean force-disconnects anything still attached (under the lock, only stale stage containers can be) and removes the network. It never stops those containers. In CI mode, `down` adds `--rmi local`, so the stack's built images don't pile up on the shared engine; the build cache is kept. `e2e.sh teardown` refuses to run outside CI mode, because locally it would delete the `senus` stack's database.
 
 ## 7. Reports (AC-15)
 
