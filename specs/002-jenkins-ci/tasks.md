@@ -315,6 +315,17 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
     3. **`e2e-stack` declared in `casc.yaml`,** as design §4 listed. It wasn't there before T7. It is applied with a controller rebuild, not `down -v`, because no job changed.
     4. **pnpm is `--activate`d in both Node stage images.** Before, corepack's default (pnpm 12.23.0) was also downloaded into the T6 frontend image. The build now fails unless `pnpm --version` equals `PNPM_VERSION`.
     5. The disconnect runs only if the network still exists, so the post-teardown after a normal run shows no false "network not found" error.
+  - **`/code-review` follow-ups (2 important, 5 nits):**
+    - **Fixed (important):**
+      - **A stack left by a crashed build** (where `post` couldn't run) would be reused. CI mode now runs `down` before `up`. Checked in `PR-34` #8: a `senus-e2e` stack was started by hand, and the build's `clean` step removed its 3 containers, volume, network and images, then passed on a fresh stack.
+      - **A failing teardown would have skipped JUnit.** JUnit now publishes first.
+    - **Fixed (nits):**
+      - The post-teardown has its own 5-minute timeout, so it can't hold the lock for up to the build timeout.
+      - `e2e.sh teardown` is CI-mode only. Locally it would have deleted the `senus` database, and it now exits 2 with an explanation.
+      - CI-mode `down` adds `--rmi local`, so the `senus-e2e-*` images no longer pile up. The build cache stays: the next `up --build` was healthy in about 35 s.
+      - The e2e image comment says exactly what is pinned. Debian packages follow the base's repo, as in the agent image.
+    - **No action:** the reviewer ran before the docs commit; the spec updates are in this PR.
+    - **Check builds:** `PR-34` #7 and #8 `SUCCESS`; a local `e2e.sh` still gives `1 passed`.
 
 ## Track D: merge gate and docs
 
