@@ -138,7 +138,7 @@ They are resolved once with `jenkins-plugin-cli --plugins <names> --list` agains
 
 GitHub's `/github-webhook/` endpoint triggers an event-driven scan of just the affected branch or PR, so builds start within seconds of a push (AC-7).
 
-**An orphaned `queued` check run per build (found in T4).** checks-api publishes a "queued" status when the build enters the queue, before the build exists. github-checks then creates a second `Jenkins` check run when the build starts, and that run is the one that goes in progress and then to the result. The first stays `queued`, linking to the job rather than the build. GitHub's latest-run view (the PR's checks list, `gh pr checks`) shows the real run. T9 must confirm that the required-check ruleset also reads the latest run. On these plugin versions there is no setting that stops the queued status: `skipProgressUpdates` still sends it.
+**An orphaned `queued` check run per build (found in T4).** checks-api publishes a "queued" status when the build enters the queue, before the build exists. github-checks then creates a second `Jenkins` check run when the build starts, and that run is the one that goes in progress and then to the result. The first stays `queued`, linking to the job rather than the build. GitHub's latest-run view (the PR's checks list, `gh pr checks`) shows the real run. **Confirmed in T9:** the ruleset reads the latest run. PR #35's head had a `success` run plus an orphaned `queued` run and was `CLEAN`; a red latest run blocks (`BLOCKED`). On these plugin versions there is no setting that stops the queued status: `skipProgressUpdates` still sends it.
 
 ## 6. Pipeline (AC-11 to AC-16)
 
@@ -300,11 +300,22 @@ Publishing (§6.1) uses `allowEmptyResults: true` and `failOnError: false`, so a
 - **`ci/github/ruleset.json`:**
   - `target: branch`, `enforcement: active`;
   - `conditions.ref_name.include: ["refs/heads/dev", "refs/heads/main"]`;
-  - `rules: [{ "type": "required_status_checks", "parameters": { "required_status_checks": [{ "context": "Jenkins" }], "strict_required_status_checks_policy": false } }]`;
+  - `rules`:
+    - `required_status_checks`: `[{ "context": "Jenkins", "integration_id": 5912287 }]`, `strict_required_status_checks_policy: false`;
+    - added in T9: `deletion`, `non_fast_forward`, and `pull_request` with 0 required approvals;
   - `bypass_actors: [{ "actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "pull_request" }]`, where 5 is the built-in admin role.
 
-  The `Jenkins` context must match the check name from §5 exactly. Pinning the GitHub App as the check's source (`integration_id`) is deferred, because the App ID differs per installation; it's noted as a follow-up.
-- **`apply-ruleset.sh`:** finds an existing ruleset by name with `gh api`, then creates or updates it. Running it twice changes nothing. It is run only after the founder confirms, because it changes the live repo.
+  The `Jenkins` context must match the check name from §5 exactly.
+  - **Pinned to the GitHub App (changed in T9).** `integration_id` is the App's ID (`senus-ci-frederick2003`, 5912287), so only Jenkins's App can satisfy the check, not a commit status or another app with the same name. The design deferred this, because the ID differs per installation. With the repo public and the ruleset live, `/code-review` flagged the name-only match as spoofable, and the founder chose to pin it. The ID isn't secret: GitHub shows it on every check run. **If the App is ever recreated, update `integration_id` and re-apply.**
+  - **PRs only, no deletion, no force-push (added in T9, founder decision).** Without these rules, `dev` and `main` could be deleted, force-pushed, or pushed to directly with any green commit, skipping the PR, CodeRabbit and the Linear link that CLAUDE.md §9 requires. The `pull_request` rule needs 0 approvals (there is one developer). The file also spells out GitHub's stored defaults (`required_reviewers: []`, `require_extra_approval_for_unattributed_changes: true`), so the comparison matches; with 0 required approvals that setting blocked nothing (#35 was `CLEAN`).
+  - **`strict_required_status_checks_policy: false`, kept deliberately.** Strict mode makes every PR re-merge `dev` and re-run the whole pipeline before merging whenever `dev` moves. On a single local agent that serialises all merges behind 3-minute builds. Two PRs that are each green but conflict in behaviour are caught by the post-merge build on `dev`, and ADR-0007's freeze-and-fix procedure covers a red `dev`. Revisit when there is more than one developer.
+- **`apply-ruleset.sh`:** finds an existing ruleset by name with `gh api`, then creates or updates it. It is run only after the founder confirms, because it changes the live repo.
+  - **As built (T9):** the ruleset is named `Require Jenkins check`. The file spells out GitHub's defaults (`exclude: []`, `do_not_enforce_on_create: false`), so the stored ruleset compares equal to it.
+  - **Idempotent by comparison, not by blind `PUT`.** The script reads the live ruleset's `{name, target, enforcement, conditions, rules, bypass_actors}` and sends nothing when they equal the file. After a create or update it reads them back, and fails if GitHub stored something different.
+  - **`--dry-run`** reports what would change and sends nothing. It exits **3** when the ruleset is missing or differs (0 when up to date), so a scheduled check can detect drift.
+  - **The comparison ignores array order** (`walk` sorts every array on both sides), because GitHub reorders lists (it stored `rules` in a different order from the file).
+  - **Admins only.** GitHub returns `bypass_actors` only to admins, so the script checks `permissions.admin` first and stops with a clear message for anyone else. It reads the ruleset's name with gh's jq, not `sed`, so reformatting the file doesn't break it.
+  - **No `jq` dependency** (the Windows host has none): the comparison runs in `gh`'s built-in jq, with the file's JSON pasted in as a jq literal.
 - **`docs/runbooks/ci.md`:**
   - how to start, stop and update Jenkins;
   - how to read a failed check;

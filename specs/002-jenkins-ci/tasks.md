@@ -172,10 +172,10 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
     1. **`gitHubNotificationsSkip()` doesn't exist** on the pinned plugins. That trait comes from a plugin we don't install. JCasC failed start-up loudly with `MissingMethodException`. The github-checks trait's `skipNotifications(true)` does the same job.
     2. **A job file under `ref/` hid the job on its first boot.** `jenkins.sh` had copied `ref/jobs/senus.groovy` into `jenkins_home/jobs/`. Because that folder existed, Jenkins listed it before JCasC ran, then dropped the job JCasC created. The job was on disk but missing until a restart. The job files now live at `/usr/share/jenkins/casc-jobs/`. An empty `jenkins_home` has no `jobs/` folder, so nothing is dropped; that was checked on 3 clean starts. Adding a job to an existing `jenkins_home` would hit the same drop, so the founder's `down -v` rule covers adding a job as well as removing or renaming one.
     3. **`queue('senus')` was dropped.** JCasC runs before Jenkins loads its queue, so the entry is discarded ("Loading queue will discard previously scheduled items"). It isn't needed: job-dsl creating the job (a clean `up`) or updating it (a restart) starts a scan on its own. Both were seen.
-    4. **Each build leaves an extra `queued` check run.** checks-api publishes "queued" before the build exists, and github-checks then creates a new run when the build starts. So each commit has one run stuck at `queued`, beside the real one that goes in progress, then success. GitHub's latest-run view and `gh pr checks` both use the real one. T9 must confirm the ruleset does too. No setting turns it off: `skipProgressUpdates` still sends the queued status.
+    4. **Each build leaves an extra `queued` check run.** checks-api publishes "queued" before the build exists, and github-checks then creates a new run when the build starts. So each commit has one run stuck at `queued`, beside the real one that goes in progress, then success. GitHub's latest-run view and `gh pr checks` both use the real one. **T9 confirmed the ruleset does too:** #35's head had an orphaned `queued` run and was `CLEAN`. No setting turns it off: `skipProgressUpdates` still sends the queued status.
   - **Review follow-ups (`/code-review`, CodeRabbit on #30):**
     - **The App ID check moved from compose into the controller's entrypoint.** A required compose variable (`${GITHUB_APP_ID:?}`) also broke `down`, `down -v` and `logs`, because Compose checks variables when it loads the project. Checked with the ID blanked in the shell: `ps` works, and `up` fails with the runbook message. A clean `down -v`/`up` with the real `.env` (cycle D) was then healthy, with `config.xml` identical to cycle C and the export again differing only in the 3 encrypted secrets.
-    - **The orphaned `queued` run can't block a merge yet.** No ruleset or branch protection exists while the repo is private: `gh api …/rulesets` and `…/branches/dev/protection` both return 403. T9 checks it.
+    - **The orphaned `queued` run can't block a merge yet.** No ruleset or branch protection exists while the repo is private: `gh api …/rulesets` and `…/branches/dev/protection` both return 403. **Resolved in T9:** it doesn't block under the ruleset either (see T9's evidence).
     - **Accepted risk, recorded in design §4:** any `Jenkinsfile` can use the GLOBAL `github-app` credential, which discovery requires. Only people with push access can run one (AC-10).
     - The runbook is reordered so the stack starts after the App exists (step 7, with a ping redelivery). Runbook §8 now holds the `down -v` rule for job changes until `ci.md` (T10).
 
@@ -348,14 +348,33 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
 
 ## Track D: merge gate and docs
 
-- [ ] **T8: Pre-publication audit.** No code.
+- [x] **T8: Pre-publication audit.** No code. (SEN-34)
   - `gitleaks git --log-opts=--all`.
   - A history search for PDF/DOCX files, the brief files and `.claude/`.
   - A report on the issue.
   - **Founder step:** make the repository public.
 
   _ACs: AC-17 (precondition)._ _Check:_ the audit report is clean (or findings are fixed first); the repo is public.
-- [ ] **T9: Ruleset as code.**
+
+  _Evidence (26 Nov; the repo was made public before 1 Dec). The full report is on SEN-34:_
+  - **Scope: everything GitHub exposes.**
+    - All 22 remote branches, plus the 34 PR refs (`refs/pull/*/head`), fetched explicitly. GitHub keeps closed PRs and deleted branches readable through those refs. That makes 116 commits: 84 non-merge commits and 32 merges.
+    - Force-pushes: 0 (activity API), so no replaced commits are reachable only by SHA.
+  - **gitleaks v8.30.0** (the pre-commit pin, run in Docker with `.gitleaks.toml`), `gitleaks git --log-opts=--all --redact`: 84 commits scanned (merges are skipped; their content is in their parents), **1 finding, a false positive**.
+    - It is `generic-api-key` in `tasks.md:57`, commit `787160f`. That is T1's evidence quoting the made-up `token:<32 hex>` line planted to test the allowlist.
+    - It matches none of the local secret files (compared by count, never printed). It is in 2 commits only: added by `787160f`, replaced by `208422c`.
+    - No action. A history rewrite couldn't reach the PR refs anyway.
+  - **Merge commits (added 1 Dec, after CodeRabbit on #35).** The 84-commit scan skipped the 32 merges. A merge could add content that is in neither parent (a conflict resolution), so this was checked separately, over the same scope (branches and all PR refs, now 123 commits):
+    - `git diff-tree --cc` on every merge prints nothing, so **0 merges introduce content beyond their parents**;
+    - `gitleaks git --log-opts="--all -m"` (each merge diffed against each parent) scanned **123 commits** and found only the same `787160f` false positive.
+  - **Files:** no PDF/DOC/DOCX ever added. `Project-Context.md`, `Project-Requirements.md` and `.claude/` are never in any commit. No `data/`, `.env*` (apart from `.example`), key, certificate or `secrets/` file (apart from the README) was ever added. The largest blob is `pnpm-lock.yaml`, 181 KB.
+  - **GitHub text** (every issue and PR body and comment, about 514 KB): no smee channel URL, no token-shaped string, no email address. The history only has smee placeholders.
+  - **Founder decisions:**
+    - Every commit carries the founder's personal email. It is accepted, because the PR refs keep it anyway; noreply settings are recommended for future commits.
+    - Secret scanning and push protection are to be turned on after going public.
+  - **Follow-up:** SEN-42 gitignores `.claude/` (never committed, but not ignored).
+  - **Founder step done:** `gh repo view --json visibility` → `PUBLIC`.
+- [x] **T9: Ruleset as code.** (SEN-38)
   - `ci/github/ruleset.json` (design §8).
   - `ci/scripts/apply-ruleset.sh`, idempotent.
   - Apply it **after founder confirmation**.
@@ -364,6 +383,28 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - `gh api repos/…/rulesets` shows it;
   - running the script twice changes nothing;
   - a red-check PR can't merge without the admin bypass.
+
+  _Evidence (1 Dec), PR #35:_
+  - **Dry run first:** `apply-ruleset.sh --dry-run` → `"Require Jenkins check" (not present)`, `would create it`. It sends nothing. An unknown argument exits 2.
+  - **Applied after founder confirmation:** `created: id 28479005`, then `verified: the live ruleset matches ci/github/ruleset.json`.
+  - **Idempotent:** a second run and a dry run both printed `up to date: nothing to change`, and `updated_at` stayed at the creation time (`13:24:57`).
+  - **`gh api repos/…/rulesets`:** `28479005 Require Jenkins check active`, with:
+    - `include: [refs/heads/dev, refs/heads/main]`;
+    - `required_status_checks: [{context: Jenkins}]`, `strict: false`;
+    - `bypass_actors: [{actor_id: 5, RepositoryRole, pull_request}]`.
+
+    The founder's `current_user_can_bypass` is `pull_requests_only`, which confirms actor 5 is the admin role, bypassing only when merging a PR. `rules/branches/dev` and `…/main` each apply exactly that rule.
+  - **Red check blocks the merge (AC-17).** Throwaway PR #36 (closed, branch deleted) had a deliberately failing test: `Jenkins` `failure`, `mergeStateStatus: BLOCKED`. It wasn't merged to test this: as admin, a merge could have bypassed the rule silently and put a failing test on `dev`. GitHub's own verdict is the evidence.
+  - **Green check passes.** #35: `Jenkins` `success`, `mergeStateStatus: CLEAN`.
+  - **T4's orphaned `queued` run doesn't block (design §5).** #35's head `8de019b` has two `Jenkins` runs, `completed/success` and an orphaned `queued`, and it is still `CLEAN`, so the ruleset reads the latest run. `5a59f15` (T7) shows the other direction: a later red run replaced an earlier green one.
+  - **Note:** the REST `commits/…/check-runs` endpoint defaults to `filter=latest` and hides superseded and orphaned runs. Use `?filter=all` to see them.
+  - **The admin bypass is verified only through the ruleset API,** `current_user_can_bypass: pull_requests_only`. No bypass merge was attempted, for the reason above. GraphQL's `viewerCanMergeAsAdmin` is `false` on both PRs, because it reports classic branch protection's admin override, not ruleset bypass; there is no PR-level field for ruleset bypass. T10's runbook should have the founder confirm the merge box offers "Merge without waiting for requirements to be met (bypass rules)" on a blocked PR.
+  - **Hardened after `/code-review` (founder decisions, 1 Dec).**
+    - The founder added `deletion`, `non_fast_forward` and `pull_request` (0 approvals) rules, and pinned the check to the GitHub App (`integration_id: 5912287`).
+    - The dry run against the live ruleset showed the drift and exited 3. The apply updated it, but the read-back failed: GitHub had added 2 default `pull_request` parameters (`required_reviewers: []`, `require_extra_approval_for_unattributed_changes: true`), so a second run would send it again. **This is the check working as intended.**
+    - With those defaults written into the file, the dry run, the apply and a second apply all print `up to date: nothing to change` and exit 0. `updated_at` stays at `13:46:09`.
+    - Under the hardened rules, #35 (green, from App 5912287) is `CLEAN`. So the PR rule needs no review, the pin matches the real check, and the `unattributed changes` default blocks nothing. #37 was `BLOCKED` only while its build ran.
+    - Script nits fixed at the same time: the dry run exits 3 on drift, the comparison ignores array order, there is an admin check up front, and the name is read with gh's jq instead of `sed`. `strict: false` is kept, with the reason in design §8.
 - [ ] **T10: Runbook, PR template and docs.**
   - `docs/runbooks/ci.md` covering start/stop/update, failed checks, recovery (scan, redelivery, Build Now), the CI bypass with the ADR-0007 recovery path, and disk pruning.
   - `.github/pull_request_template.md`.
