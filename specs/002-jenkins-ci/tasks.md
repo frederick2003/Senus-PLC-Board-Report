@@ -364,6 +364,9 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
     - It is `generic-api-key` in `tasks.md:57`, commit `787160f`. That is T1's evidence quoting the made-up `token:<32 hex>` line planted to test the allowlist.
     - It matches none of the local secret files (compared by count, never printed). It is in 2 commits only: added by `787160f`, replaced by `208422c`.
     - No action. A history rewrite couldn't reach the PR refs anyway.
+  - **Merge commits (added 1 Dec, after CodeRabbit on #35).** The 84-commit scan skipped the 32 merges. A merge could add content that is in neither parent (a conflict resolution), so this was checked separately, over the same scope (branches and all PR refs, now 123 commits):
+    - `git diff-tree --cc` on every merge prints nothing, so **0 merges introduce content beyond their parents**;
+    - `gitleaks git --log-opts="--all -m"` (each merge diffed against each parent) scanned **123 commits** and found only the same `787160f` false positive.
   - **Files:** no PDF/DOC/DOCX ever added. `Project-Context.md`, `Project-Requirements.md` and `.claude/` are never in any commit. No `data/`, `.env*` (apart from `.example`), key, certificate or `secrets/` file (apart from the README) was ever added. The largest blob is `pnpm-lock.yaml`, 181 KB.
   - **GitHub text** (every issue and PR body and comment, about 514 KB): no smee channel URL, no token-shaped string, no email address. The history only has smee placeholders.
   - **Founder decisions:**
