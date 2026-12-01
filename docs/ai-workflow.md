@@ -213,6 +213,8 @@ How AI tools were used to build this project: what each was asked, what was kept
   - A retro drafted and marked for the founder to confirm.
   - 12 issues retitled `[S2]` with moved due dates, and a `Sprint 2` milestone on Project 002. Both Linear sprint documents and the context document synced.
   - Sprint 2 proposed with the carried items first. Corpus and decisions lead, per the retro.
-- **Left to the founder:**
-  - Sprint 2's scope and the retro.
-  - Whether to shift the roadmap one more sprint. The CLAUDE.md §8 table is untouched until then.
+- **Human decisions (founder, same day):**
+  - **Confirmed Sprint 2 as proposed.**
+  - **Shifted the roadmap one more sprint:** ingestion and parsing moves to Sprint 3, and submission to Sprint 8, the week of 11 Jan 2027. CLAUDE.md §8 is updated.
+  - Chose to harden the ruleset on #35 (PRs required, no deletion or force-push, check pinned to the App).
+- **Left to the founder:** edit and confirm the draft Sprint 1 retro.
