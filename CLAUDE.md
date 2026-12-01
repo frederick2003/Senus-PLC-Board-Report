@@ -135,18 +135,19 @@ We run weekly sprints, Monday to Sunday. Each `sprints/sprint-N.md` holds the go
    - Adjust the roadmap below if dates shift.
 5. **Hand off.** Update the Linear context document (current focus, decisions log), and log the session in `docs/ai-workflow.md`. Commit the sprint files through a `chore/` PR into `dev`.
 
-Planned roadmap (adjust at each sprint planning). It was shifted one sprint at the Sprint 0 review (SEN-27). Sprint 0 shipped the scaffold, and its decisions and CI work carried over into Sprint 1. The brief gives no submission deadline.
+Planned roadmap (adjust at each sprint planning). It has shifted one sprint twice: at the Sprint 0 review (SEN-27), when the decisions and CI work carried into Sprint 1, and at the Sprint 1 close (SEN-43), when finishing CI, the corpus catalogue and the ingestion spec took Sprint 2. The brief gives no submission deadline.
 
 | Sprint | Dates | Goal |
 | ------ | ----- | ---- |
 | 0 | 16–22 Nov | Foundations: repo scaffold, docker compose, test harnesses, pre-commit (spec 001, shipped) |
-| 1 | 23–29 Nov | Decisions, CI and the corpus: ADRs for the open decisions, Jenkins CI (spec 002), document catalogue, Bedrock access |
-| 2 | 30 Nov–6 Dec | Ingestion and parsing: S3 ingest, PDF/DOCX parsing with page maps, classification, data model v1 and migrations; AWS foundation and IaC skeleton |
-| 3 | 7–13 Dec | Extraction and validation: schema-constrained Bedrock extraction, accounting checks, cross-document reconciliation, review UI for flagged facts |
-| 4 | 14–20 Dec | Metrics and API: metrics layer with golden tests, report and metric endpoints, OpenAPI → frontend types |
-| 5 | 21–27 Dec | Board Report UI: auth, dashboard tabs per metric area, period selector, drill-down to source, report and export view |
-| 6 | 28 Dec–3 Jan | AI layer and deploy: grounded commentary, Q&A with citations, AWS deploy, E2E tests on the deployed environment |
-| 7 | 4–10 Jan | Hardening and submission: polish, performance and security pass, README, validation write-up, demo script and recording |
+| 1 | 23–29 Nov | Decisions, CI and the corpus: ADRs, Jenkins CI (spec 002). Closed with the goal partly met (CI only) |
+| 2 | 30 Nov–6 Dec | Ship CI, catalogue the corpus, plan ingestion: spec 002 shipped, document catalogue, ADR-0005 and ADR-0006, Bedrock access, spec 004 approved |
+| 3 | 7–13 Dec | Ingestion and parsing: S3 ingest, PDF/DOCX parsing with page maps, classification, data model v1 and migrations; AWS foundation and IaC skeleton |
+| 4 | 14–20 Dec | Extraction and validation: schema-constrained Bedrock extraction, accounting checks, cross-document reconciliation, review UI for flagged facts |
+| 5 | 21–27 Dec | Metrics and API: metrics layer with golden tests, report and metric endpoints, OpenAPI → frontend types |
+| 6 | 28 Dec–3 Jan | Board Report UI: auth, dashboard tabs per metric area, period selector, drill-down to source, report and export view |
+| 7 | 4–10 Jan | AI layer and deploy: grounded commentary, Q&A with citations, AWS deploy, E2E tests on the deployed environment |
+| 8 | 11–17 Jan | Hardening and submission: polish, performance and security pass, README, validation write-up, demo script and recording |
 
 ## 9. Git and multi-agent workflow
 

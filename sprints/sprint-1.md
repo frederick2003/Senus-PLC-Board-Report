@@ -4,7 +4,7 @@
 | --- | --- |
 | **Dates** | Mon 23 Nov – Sun 29 Nov 2026 |
 | **Goal** | Every decision that blocks ingestion is recorded, Jenkins checks every PR, and the source corpus is catalogued so ingestion can start against a fixed set of files. |
-| **Status** | **Confirmed** 23 Nov 2026 (SEN-27). Drafted at the Sprint 0 close (SEN-26) |
+| **Status** | Closed Tue 1 Dec 2026, at the first session after the sprint ended. Goal partly met (see Sprint review). Confirmed 23 Nov 2026 (SEN-27) |
 | **Linear** | Team document "Sprint 1: Decisions, CI and the corpus"; issues prefixed `[S1]` |
 
 The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 carried over nine items, and its retro says to commit to less. So this sprint finishes the foundations, and the ingestion spec only gets its requirements drafted. Ingestion and parsing is Sprint 2, and the rest of the roadmap has shifted by one sprint (CLAUDE.md §8), which puts submission in the week of 4 Jan 2027.
@@ -17,20 +17,20 @@ The roadmap in CLAUDE.md §8 had Sprint 1 as "Ingestion and parsing". Sprint 0 c
 | ADR-0002 | CI/CD on Jenkins | ADR | SEN-19 | **Done** (PR #22) |
 | ADR-0007 | Recovery from a red post-bypass build (002 T0) | ADR | SEN-29 | **Done** (PR #28) |
 | ADR-0008 | Allow an ADR to be superseded in part. Added from review | ADR | SEN-41 | **Done** (PR #28) |
-| ADR-0005 | Background jobs: SQS + worker vs in-process | ADR | SEN-24 | Not started |
-| ADR-0006 | Embedding model and vector store | ADR | SEN-25 | Not started |
-| C-1 | Document catalogue `data-catalog.yaml` | Chore | SEN-20 | Not started |
-| C-2 | Docs skeletons (`assumptions`, `validation`, `metrics`) | Chore | SEN-21 | In progress (`ai-workflow.md` done) |
-| C-4 | Request Bedrock model access (Claude + embeddings) and set an AWS billing alarm. Founder step, from the Sprint 0 retro | Chore | SEN-28 | Not started |
-| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | T0–T6 merged (PRs #24–#28, #30, #31) (7/12). T7 (SEN-37) in review (PR #34) |
+| ADR-0005 | Background jobs: SQS + worker vs in-process | ADR | SEN-24 | → Sprint 2: not started, spec 002 took the week |
+| ADR-0006 | Embedding model and vector store | ADR | SEN-25 | → Sprint 2: not started, spec 002 took the week |
+| C-1 | Document catalogue `data-catalog.yaml` | Chore | SEN-20 | → Sprint 2: not started. It blocks ingestion, so it comes first |
+| C-2 | Docs skeletons (`assumptions`, `validation`, `metrics`) | Chore | SEN-21 | → Sprint 2: partly done (`ai-workflow.md` only) |
+| C-4 | Request Bedrock model access (Claude + embeddings) and set an AWS billing alarm. Founder step, from the Sprint 0 retro | Chore | SEN-28 | → Sprint 2: not started (founder step, now open for 2 sprints) |
+| 002 | Jenkins CI pipeline: requirements → design → tasks → implement | Spec | Project 002 (milestone `Sprint 1`) | → Sprint 2: approved (PR #23). T0–T7 merged (PRs #24–#28, #30, #31, #34) and T8's audit done (8/12). The repo went public, and T8 closed, on 1 Dec. T9 (ruleset) was applied on 1 Dec, PR #35. T10 and T11 remain |
 
 ## Stretch
 
 | ID | Item | Notes |
 | --- | --- | --- |
-| ADR-0003 | IaC tool: Terraform vs CDK (SEN-22) | Blocks spec 003 (AWS foundation) |
-| ADR-0004 | Auth: Cognito vs app-managed JWT (SEN-23) | Needed by the Board Report UI sprint |
-| 004 | Ingestion and parsing: draft `requirements.md` only | Next free spec number; Linear Project created as Backlog |
+| ADR-0003 | IaC tool: Terraform vs CDK (SEN-22) | Not started. → Sprint 2 stretch. Blocks spec 003 (AWS foundation) |
+| ADR-0004 | Auth: Cognito vs app-managed JWT (SEN-23) | Not started. → Sprint 2 stretch. Needed by the Board Report UI sprint |
+| 004 | Ingestion and parsing: draft `requirements.md` only | Not started, and its Linear Project wasn't created. → Sprint 2, now committed |
 
 ## Out of scope this sprint
 
@@ -91,17 +91,61 @@ Extraction, metrics, auth implementation, any AWS resources or deploys, except t
     - stopping the database gives a red check with the report and a trace archived.
   - **Found:** an aborted build skipped `e2e.sh`'s trap and left the stack behind. A `post` teardown now removes it, checked with a second abort.
   - Warm full pipeline: 2 min 23 s.
-- **Thu 26 Nov:**
-- **Fri 27 Nov:**
-- **Sat 28 Nov:**
-- **Sun 29 Nov:**
+- **Thu 26 Nov:** T7 merged (PR #34) after three CodeRabbit passes. Its 6 findings were fixed, each one tested in a real build. T8 (SEN-34) audit run over everything GitHub would expose, including the PR refs. It was clean apart from one false positive, a planted test string. The report is on SEN-34. SEN-42 was created for the `.claude/` gitignore gap. Waiting on the founder to make the repo public. **The mid-sprint capacity check planned for today didn't happen.**
+- **Fri 27 Nov:** no progress (no session).
+- **Sat 28 Nov:** no progress (no session).
+- **Sun 29 Nov:** no progress (no session). The sprint ended with spec 002 at 8/12.
 
 ## Sprint review
 
-_At sprint close (CLAUDE.md §8): what was shown, which ACs were met, evidence links, and what was carried over and why._
+_Closed Tue 1 Dec 2026. Linear: "Sprint 1: Decisions, CI and the corpus" (SEN team document)._
+
+**Goal:** partly met (1 of 3 parts).
+- **Met: "Jenkins checks every PR".** By 29 Nov, every push and PR ran the full pipeline (both gates, Images, E2E) and posted the `Jenkins` check. Making the check *required* (T9, the ruleset) happened on 1 Dec, in Sprint 2.
+- **Not met: "Every decision that blocks ingestion is recorded".** ADR-0001, 0002, 0007 and 0008 are accepted. ADR-0005 (background jobs) and ADR-0006 (embeddings) weren't started.
+- **Not met: "The corpus is catalogued".** C-1 wasn't started.
+
+| Committed | Done | Carried to Sprint 2 |
+| --- | --- | --- |
+| 10 items (1 spec, 6 ADRs including ADR-0008 added mid-sprint, 3 chores) | 4 (ADR-0001, ADR-0002, ADR-0007, ADR-0008) | 6: spec 002 (8/12 tasks), ADR-0005, ADR-0006, C-1, C-2 (partly done), C-4 |
+
+Stretch: 0 of 3 started. ADR-0003 and ADR-0004 carry over as Sprint 2 stretch; the spec 004 requirements become committed.
+
+**Shown:**
+- Jenkins rebuilt entirely from code with `docker compose -f ci/jenkins/docker-compose.yml up -d --build --wait`: the controller (0 executors, 92 pinned plugins), an SSH agent with the host's Docker socket, and the smee relay. The same `config.xml` comes back across `down -v` rebuilds.
+- A push starts a build in 24 s, through the GitHub App and smee. A forged webhook gets 400.
+- One `Jenkins` check run per PR. A warm full pipeline takes 2.5–3 min: backend gate (37 tests) and frontend gate (14) in parallel, then Images, then E2E (1 Playwright test) on its own `senus-e2e` stack behind the `e2e-stack` lock.
+- Red paths, proven with throwaway PRs:
+  - a failing test, with its report published;
+  - a forced timeout that names its stage;
+  - the database stopped mid-E2E, with the report and a trace archived;
+  - an aborted build and a crashed build, with the stack still torn down.
+
+**Evidence:** spec 002 AC-1 to AC-8 and AC-10 to AC-16 are evidenced per task in `specs/002-jenkins-ci/tasks.md` (T0–T7). AC-17 was applied on 1 Dec (T9, PR #35). AC-9, AC-18, AC-19 and AC-20 are open (T10, T11). The ADRs are in `docs/adr/`.
+
+**PRs merged into `dev`:** #19–#31 and #34 (15 PRs), each reviewed by CodeRabbit, with `/code-review` before merging from T4 onwards.
+
+**Not done, and why:** spec 002 had 12 tasks, about Sprint 0's whole throughput, and the design flagged it as a capacity risk. It took all four working days. The ADRs and chores that don't touch CI were never picked up, and the Thu 26 Nov capacity check that should have re-planned them didn't happen. No work was done Fri–Sun.
+
+**Scope changes during the sprint:**
+- ADR-0008 (SEN-41) was added from CodeRabbit's review of ADR-0007.
+- SEN-42 (gitignore `.claude/`) was added from the T8 audit.
+- Spec 002 deviations were recorded in its design in the same PRs. The largest: E2E in CI runs as its own compose project with no host ports, so it can't wipe a local stack (T7).
 
 ## Retro
 
+_Draft by the agent, from the daily log and `docs/ai-workflow.md`. **For the founder to edit and confirm.**_
+
 - **Keep:**
+  - Spiking the riskiest assumption first (T2's `--volumes-from`, T7's network attach). Both held, so no fallback was needed.
+  - Proving red paths with throwaway PRs and deliberate failures (failing test, timeout, database stop, abort, crash). The T7 abort leak was found this way, not by review.
+  - `/code-review` plus CodeRabbit on every PR. Between them they found real defects in T1, T3, T6 and T7. Every finding was fixed and tested, or answered.
+  - Per-task evidence in `tasks.md`, and design deviations recorded in the same PR.
 - **Change:**
+  - **One spec filled the sprint again.** That is the same pattern as Sprint 0, and every non-CI item slipped. Hold the mid-sprint check, and when a spec is running long, move the items it is crowding out explicitly rather than silently.
+  - **Founder steps stall.** C-4 (Bedrock access and billing alarm) has been open for 2 sprints. Schedule them for a specific day.
+  - **The daily log went quiet Fri–Sun** because there were no sessions. A line was still owed each day.
+  - **Process slips:** `--no-verify` was used once (T6, logged), and scripted appends to Markdown files left an extra blank line at the end, which the end-of-file hook rejected several times. Hooks always run; end appended text with exactly one newline.
 - **Try:**
+  - Commit corpus and decision work **before** a spec's tasks, so they don't lose to it again (C-1, ADR-0005 and ADR-0006 first in Sprint 2).
+  - Cap a sprint's commitment to one spec's tasks plus a fixed number of small items, sized from Sprint 1's real throughput: about 8 spec tasks plus 4 ADRs in four working days.
