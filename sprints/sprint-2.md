@@ -17,7 +17,7 @@ Carried over from Sprint 1 first, in the suggested order.
 
 | ID | Item | Type | Linear | Status |
 | --- | --- | --- | --- | --- |
-| C-1 | Document catalogue `data-catalog.yaml` for all source files. **First:** it blocks spec 004 | Chore | SEN-20 | Not started (carried) |
+| C-1 | Document catalogue `data-catalog.yaml` for all source files. **First:** it blocks spec 004 | Chore | SEN-20 | In review (catalogue written and verified against `data/`) |
 | ADR-0005 | Background jobs: SQS + worker vs in-process | ADR | SEN-24 | Not started (carried) |
 | ADR-0006 | Embedding model and vector store | ADR | SEN-25 | Not started (carried) |
 | 002 | Jenkins CI: T9 ruleset (in review, PR #35, applied 1 Dec), T10 runbook and docs (SEN-39), T11 sign-off (SEN-40); then Project 002 Completed | Spec | Project 002 (milestone `Sprint 2`) | T0–T8 done (9/12). T9 in review |
@@ -56,6 +56,13 @@ Extraction, metrics, auth implementation, any AWS resources or deploys, except t
 
 - **Mon 30 Nov:** no progress (no session).
 - **Tue 1 Dec:** The founder made the repo public, so T8 (SEN-34) is Done. T9 (SEN-38) implemented: `ci/github/ruleset.json` and an idempotent `apply-ruleset.sh`, applied after founder confirmation. A red check is `BLOCKED`, and T4's orphaned `queued` runs don't block. PR #35 opened. Sprint 1 closed, and this sprint proposed (PR #37), then **confirmed by the founder as proposed**. The roadmap shifts one sprint (submission in the week of 11 Jan). The founder also chose to harden the ruleset on #35: block deletion and force-push, require PRs, and pin the check to the App.
+- **Tue 1 Dec (later):** #35 and #37 merged after CodeRabbit's review summaries were answered too. C-1 (SEN-20) written: `data-catalog.yaml` with 18 documents, 1 duplicate and 2 exclusions, every hash and format verified. Findings that change spec 004:
+  - 4 key PDFs are scans with no text layer, including the FY2026 annual report;
+  - 4 `.docx` files are really PDFs;
+  - "ADF Farm Solutions", "Senus Limited" and "Senus PLC" are one company;
+  - the "FINAL-APPROVED" results notice is the superseded one.
+
+  CLAUDE.md §3 corrected.
 - **Wed 2 Dec:**
 - **Thu 3 Dec:** (mid-sprint check)
 - **Fri 4 Dec:**

@@ -1,0 +1,538 @@
+# Document catalogue for the Senus PLC source corpus (CLAUDE.md §6, C-1 / SEN-20).
+#
+# The source documents live in the git-ignored `data/` folder (and in S3 once ingestion lands),
+# never in the repo. This file pins the corpus: every document's path, SHA-256, real format, and
+# what it is. Ingestion (spec 004) is to seed from it and reject a file whose hash doesn't match.
+#
+# Check a local copy against it (Git Bash on Windows or Linux, from the repo root). This lists
+# every file except the brief, as `sha256  path`; compare each line with the entry's `sha256`
+# (the duplicate copy shares its original's hash). Spec 004's ingest automates the check.
+#   find data -type f ! -path data/Assiduous_TechGradAssignment.pdf -print0 \
+#     | xargs -0 sha256sum | sed 's|[ *]*data/|  |' | sort -k2
+#
+# Built on 1 Dec 2026 by reading each document's text layer (pypdf) and PDF structure.
+# A value that could not be read from the document itself is marked `null`, with the reason in
+# `notes`, never guessed.
+#
+# Fields of each document. (R) = always present. (F) = present, possibly null, whenever
+# `financial_data` is primary or summary; omitted when it is none.
+#   id               (R) stable id that other entries refer to
+#   path             (R) relative to data/
+#   sha256, bytes    (R) of the file at `path`
+#   duplicates       other paths holding byte-identical copies: skip them (precedence rule 1)
+#   media_type       (R) the real format, from the magic bytes. Four `.docx` files are PDFs.
+#   pages            (R) page count
+#   text_layer       (R) false = a scanned image PDF: every page an image, no fonts embedded.
+#                    Text extraction returns nothing, so ingestion needs OCR or a vision model.
+#   doc_type         (R) see doc_types below; press releases also have a `subtype`
+#   title            (R) as printed on the document
+#   issued           date of issue, or null when not printed (a note says if it is a PDF
+#                    creation date instead)
+#   entity           (R) the reporting entity's id (entities below)
+#   name_on_document the entity's name as printed, when it is a former name
+#   basis            (F) consolidated | company | mixed. A mixed document lists each statement
+#                    and its own basis under `statements`, so company-only figures are never
+#                    loaded as group figures.
+#   statements       the financial statements a document contains, each with its basis, as
+#                    headed in the document. Given for every text-layer document that holds
+#                    full statements; for a scan, after OCR.
+#   period           (R) FY2025 | H1 FY2026 | FY2026 (periods below), or null
+#   as_at            the balance-sheet date, for a document that reports a single date
+#   unit             (F) the unit of the financial tables: EUR = whole euro. Highlights in
+#                    press-release text are rounded to €k and €m.
+#   audited          (F) true | false | null (not yet confirmed); see precedence rule 3
+#   status           (R) final | superseded; superseded ones name `superseded_by`, and the newer
+#                    one names `supersedes`
+#   financial_data   (R) primary = full statements; summary = headline figures or KPIs only;
+#                    none = no financial figures
+#   notes            free text: provenance, known conflicts, extraction hazards
+
+schema_version: 1
+catalogued_on: 2026-12-01
+
+entities:
+  # One legal company under three successive names (Information Document §4.1.3, §6, §3).
+  - id: senus-plc
+    legal_name: Senus PLC
+    registered_number: "605800"
+    jurisdiction: IE
+    role: parent, holding and main trading company of the group
+    incorporated: 2017-03-29
+    former_names:
+      - name: ADF Farm Solutions Limited
+        until: 2025-12-10
+      - name: Senus Limited
+        from: 2025-12-10
+        until: 2025-12-17
+    notes: >-
+      Re-registered as a public limited company on 17 Dec 2025 and admitted to Euronext Access+
+      Dublin on 22 Dec 2025 (ticker SENUS, ISIN IE000O0F49R3). Documents dated before the renames
+      name it as ADF Farm Solutions Limited or Senus Limited: these are the same entity, not
+      separate ones.
+  - id: adf-farm-solutions-uk
+    legal_name: ADF Farm Solutions (UK) Ltd
+    jurisdiction: GB
+    role: subsidiary, 100% owned
+    incorporated: 2023-05-09
+  - id: loamin
+    legal_name: Loamin Ltd
+    jurisdiction: GB
+    role: subsidiary, acquired 2025-11-14
+
+periods:
+  - id: FY2025
+    start: 2024-07-01
+    end: 2025-06-30
+  - id: H1 FY2026
+    start: 2025-07-01
+    end: 2025-12-31
+  - id: FY2026
+    start: 2025-07-01
+    end: 2026-06-30
+
+doc_types:
+  annual_report: annual report with its financial statements (audit status per document)
+  financial_statements: statutory financial statements filed on their own
+  balance_sheet: a standalone balance sheet at a single date
+  information_document: the Euronext Access admission document
+  constitution: memorandum and articles of association
+  circular: shareholder circular (AGM notice and resolutions)
+  proxy_form: AGM form of proxy
+  press_release: regulatory news announcement (see subtype)
+
+documents:
+  # --- Financial statements and reports --------------------------------------------------------
+  - id: fy2026-annual-report
+    path: Results/Senus-PLC-Annual-Report-and-CFS-FY2026.pdf
+    sha256: 0f647c7232bec2c6cf27a13eb432cfe918e0ed9ff2a16d3710b42503984b240c
+    bytes: 3532440
+    media_type: application/pdf
+    pages: 31
+    text_layer: false
+    doc_type: annual_report
+    title: Annual Report and Consolidated Financial Statements, FY2026
+    issued: 2026-10-28
+    entity: senus-plc
+    basis: consolidated
+    period: FY2026
+    unit: null
+    audited: null
+    status: final
+    financial_data: primary
+    notes: >-
+      Scanned: no text layer, so the unit, the audit opinion and the statement list couldn't be
+      read yet (check on OCR). `basis` is the title's; Irish statutory accounts usually also hold
+      a company balance sheet, in which case it becomes `mixed` with `statements`.
+      `issued` is the date of the publication release (fy2026-annual-report-publication-pr). This is
+      the final FY2026 source. It outranks the unaudited preliminary results once its audit
+      opinion is confirmed on OCR (precedence rule 3); until then `audited` is null.
+
+  - id: fy2025-consolidated-financial-statements
+    path: Documents/2025/ADF-Farm-Solutions-Consolidated-Financial-Statements-30-June-2025.pdf
+    sha256: 1d5e40a77b89b609c2f355fbca6c882e465b4f8797c9d77f0a4842b5078969a5
+    bytes: 7098868
+    media_type: application/pdf
+    pages: 23
+    text_layer: false
+    doc_type: financial_statements
+    title: Annual Report and Consolidated Financial Statements for the year ended 30 June 2025
+    issued: null
+    entity: senus-plc
+    name_on_document: ADF Farm Solutions Limited
+    basis: consolidated
+    period: FY2025
+    unit: null
+    audited: true
+    status: final
+    financial_data: primary
+    notes: >-
+      `audited: true` on outside evidence, not the scan itself: the 2026 AGM circular presents
+      these statements "together with the reports of the directors and the auditors thereon", and
+      the FY2026 prelim labels its FY2025 comparatives "Audited".
+      Scanned: no text layer, so the statement list is unread; `basis` is the title's and may become
+      `mixed` after OCR, as for the FY2026 annual report. It is the group's own FY2025 accounts
+      under its former name, appended
+      to the Information Document (§3). Cross-check: FY2025 turnover 836,991 in the Information
+      Document and as the audited comparative in the FY2026 preliminary results.
+
+  - id: re-registration-balance-sheet-2025-12-08
+    path: Documents/2025/Senus-Limited-Company-Balance-Sheet-as-at-8-December-2025.pdf
+    sha256: 0913d82a78276642ab8c927ac35afc49d92f0e33b41792a5b11095ff69b5c543
+    bytes: 5382515
+    media_type: application/pdf
+    pages: 14
+    text_layer: false
+    doc_type: balance_sheet
+    title: Company Balance Sheet as at 8 December 2025
+    issued: null
+    entity: senus-plc
+    name_on_document: Senus Limited
+    basis: company
+    period: null
+    as_at: 2025-12-08
+    unit: null
+    audited: null
+    status: final
+    financial_data: primary
+    notes: >-
+      Scanned: no text layer. Company-only balance sheet prepared for the re-registration as a PLC
+      under Part 20 of the Companies Act 2014 (Information Document §3). It falls inside H1 FY2026
+      but is not an interim period statement.
+
+  - id: information-document-2025-12
+    path: Documents/2025/Senus-PLC-Information-Document-December-2025.pdf
+    sha256: ebd667093269a015e3f9960cd7cea3fccc1c0082e0779f12c6aa69e547a37016
+    bytes: 1056649
+    media_type: application/pdf
+    pages: 53
+    text_layer: true
+    doc_type: information_document
+    title: Information Document, Direct Listing on Euronext Access
+    issued: 2025-12-17  # the PDF creation date; the listing release followed on 18 Dec
+    entity: senus-plc
+    basis: consolidated
+    period: FY2025
+    unit: EUR
+    audited: true
+    status: final
+    financial_data: summary
+    notes: >-
+      Admission document. Section 3 summarises the FY2025 results (revenue 836,991; operating loss
+      633,694; net liabilities 15,575 at 30 Jun 2025) and appends the two scanned statements above.
+      Also the source for the group structure, auditor (AMQ) and corporate history.
+
+  - id: constitution
+    path: Documents/2025/Senus-PLC-Memo-and-Arts.pdf
+    sha256: c07f0b8fbd8bc53839ccf8dc6c91b005a643927e347d3d622e89912e9e4000ba
+    bytes: 5740197
+    media_type: application/pdf
+    pages: 76
+    text_layer: false
+    doc_type: constitution
+    title: Memorandum and Articles of Association
+    issued: null
+    entity: senus-plc
+    period: null
+    unit: null
+    status: final
+    financial_data: none
+    notes: Scanned, no text layer. No financial figures expected; low priority for OCR.
+
+  # --- Results announcements -------------------------------------------------------------------
+  - id: h1-fy2026-results-pr
+    path: Regulatory-News/2026/Senus_HalfYearResultsDec2025_PR_V19032026-FINAL-clean.pdf
+    sha256: 3268983ea700b25177c2cdeae431cfa6bf25dc82ebf1b3383f5cd37e69373a4c
+    bytes: 255602
+    media_type: application/pdf
+    pages: 9
+    text_layer: true
+    doc_type: press_release
+    subtype: half_year_results
+    title: Half Year Results for the 6 months ended 31 December 2025
+    issued: 2026-03-19
+    entity: senus-plc
+    basis: consolidated
+    statements:
+      - {name: Consolidated profit and loss account, basis: consolidated}
+      - {name: Consolidated balance sheet, basis: consolidated}
+      - {name: Consolidated cash flow statement, basis: consolidated}
+    period: H1 FY2026
+    unit: EUR
+    audited: false
+    status: final
+    financial_data: primary
+    duplicates:
+      - Results/Senus_HalfYearResultsDec2025_PR_V19032026-FINAL-clean.pdf
+    notes: >-
+      Unaudited consolidated P&L, balance sheet and cash flow statement in whole euro, with
+      H1 FY2025 comparatives.
+      Costs and losses are shown as positive numbers, not in brackets: normalise the signs on
+      extraction. The only H1 FY2026 source.
+
+  - id: fy2026-preliminary-results-pr
+    path: Regulatory-News/2026/Senus_Preliminary-Results_FY2026_PR_V12102026.docx
+    sha256: 928205b9ad711c4b33f01365ebadd5b6dd730a7544373130ea86942d23af4d15
+    bytes: 169728
+    media_type: application/pdf
+    pages: 17
+    text_layer: true
+    doc_type: press_release
+    subtype: preliminary_results
+    title: Preliminary Results for the year ended 30 June 2026
+    issued: 2026-10-12
+    entity: senus-plc
+    basis: mixed
+    statements:
+      - {name: Consolidated profit and loss account, basis: consolidated}
+      - {name: Consolidated statement of comprehensive income, basis: consolidated}
+      - {name: Consolidated balance sheet, basis: consolidated}
+      - {name: Company balance sheet, basis: company}
+      - {name: Consolidated statement of changes in equity, basis: consolidated}
+      - {name: Company statement of changes in equity, basis: company}
+      - {name: Consolidated statement of cash flows, basis: consolidated}
+    period: FY2026
+    unit: EUR
+    audited: false
+    status: final
+    financial_data: primary
+    notes: >-
+      A PDF despite the .docx extension. Seven statements, two of them company-only (see
+      `statements`), plus notes: FY2026 unaudited, FY2025 audited comparatives (turnover 998,002
+      and 836,991). Uses brackets for negatives. For FY2026 the annual report outranks it only once
+      the annual report's audit opinion is confirmed on OCR (precedence rule 3). Until then this is
+      the FY2026 source, and any conflict is a validation finding.
+      KNOWN CONFLICT inside this document: the narrative (page 2) says revenue grew "19.2% to
+      €988,002", but the P&L table says turnover 998,002, and only 998,002 gives 19.2% on
+      836,991 (988,002 would be 18.0%). The table figure is right, and the narrative is a typo.
+      Extraction must take the table, and validation should report this as a finding.
+
+  # --- Other regulatory news, in date order ----------------------------------------------------
+  - id: direct-listing-launch-pr
+    path: Regulatory-News/2025/Senus-PLC-Direct-Listing-Launch-Press-Release.pdf
+    sha256: 288031ca4071eb4ab7c7a75685198d7daf90faee509517cf205bbf0eac25abde
+    bytes: 195415
+    media_type: application/pdf
+    pages: 4
+    text_layer: true
+    doc_type: press_release
+    subtype: listing
+    title: Senus PLC Direct Listing on Euronext Access Dublin
+    issued: 2025-12-18
+    entity: senus-plc
+    basis: consolidated
+    period: FY2025
+    unit: EUR
+    audited: true
+    status: final
+    financial_data: summary
+    notes: >-
+      Source of the brief's benchmarks: FY2025 revenue €836,991 and 138 customer accounts. Also
+      the €1.1 million raised before listing.
+
+  - id: h1-fy2026-results-notification-pr
+    path: Regulatory-News/2026/Senus-Notification-of-Results-HY-Dec-2025.pdf
+    sha256: 72157d7638e297f8648370400429d62329272302a86ff9f900be6513c898d2ea
+    bytes: 176237
+    media_type: application/pdf
+    pages: 2
+    text_layer: true
+    doc_type: press_release
+    subtype: results_notification
+    title: Notification of Results and Investor Presentation (HY2026)
+    issued: 2026-02-17
+    entity: senus-plc
+    period: H1 FY2026
+    unit: null
+    status: final
+    financial_data: none
+    notes: Announces the H1 FY2026 results date (19 Mar 2026).
+
+  - id: agm-2026-notice-pr
+    path: Regulatory-News/2026/Senus_PR_Notice-of-AGM-2026.pdf
+    sha256: 5a5000a0197b59a1351bdd13d3cd3831597b4bf6ee446bc14585f600f3803e66
+    bytes: 98847
+    media_type: application/pdf
+    pages: 2
+    text_layer: true
+    doc_type: press_release
+    subtype: agm_notice
+    title: Notice of Annual General Meeting
+    issued: 2026-06-05
+    entity: senus-plc
+    period: null
+    unit: null
+    status: final
+    financial_data: none
+
+  - id: agm-2026-circular
+    path: Documents/2026/Senus_Circular_Notice-of-Annual-General-Meeting-2026.pdf
+    sha256: 8636863879c48c2c827846272d85bd87c2120e15d00a33ddaac8ef613e4549be
+    bytes: 244693
+    media_type: application/pdf
+    pages: 6
+    text_layer: true
+    doc_type: circular
+    title: Notice of Annual General Meeting 2026
+    issued: 2026-06-04
+    entity: senus-plc
+    period: null
+    unit: null
+    status: final
+    financial_data: none
+    notes: The AGM on 8 Jul 2026 receives the FY2025 accounts. `issued` is the PDF creation date.
+
+  - id: agm-2026-proxy-form
+    path: Documents/2026/Senus_Form_Proxy-for-Annual-General-Meeting-2026.pdf
+    sha256: e2ca358ea1a8dbaf7d03a6f7079056d01d4097ce724b0d1f033a58f418926cd9
+    bytes: 152835
+    media_type: application/pdf
+    pages: 2
+    text_layer: true
+    doc_type: proxy_form
+    title: Form of Proxy, Annual General Meeting 2026
+    issued: 2026-06-05
+    entity: senus-plc
+    period: null
+    unit: null
+    status: final
+    financial_data: none
+    notes: "`issued` is the PDF creation date."
+
+  - id: leadership-transition-pr
+    path: Regulatory-News/2026/Senus_PR_LeadershipTransition_V24062026.pdf
+    sha256: 584817bec4b4d7e726af865c80920f4ebeb4814505e1efaff0e96edeb107f7bc
+    bytes: 87088
+    media_type: application/pdf
+    pages: 3
+    text_layer: true
+    doc_type: press_release
+    subtype: leadership
+    title: Executive Leadership Transition and Notice of Results
+    issued: 2026-06-24
+    entity: senus-plc
+    basis: consolidated
+    period: FY2025
+    unit: EUR
+    audited: true
+    status: final
+    financial_data: summary
+    notes: Only financial figure is the FY2025 revenue (€836,991), repeated in the notes to editors.
+
+  - id: agm-2026-statement-pr
+    path: Regulatory-News/2026/Senus_PR_AGMStatement_V08072026.pdf
+    sha256: 01e3778536a89050a73348b3d17298c473f4789d57e5a54b1d620386501773b5
+    bytes: 164832
+    media_type: application/pdf
+    pages: 3
+    text_layer: true
+    doc_type: press_release
+    subtype: trading_update
+    title: AGM Statement
+    issued: 2026-07-08
+    entity: senus-plc
+    basis: consolidated
+    period: FY2026
+    unit: EUR
+    audited: false
+    status: final
+    financial_data: summary
+    notes: >-
+      Trading update just after the FY2026 year end: revenue "almost €1.0 million", enterprise more
+      than 60% and the UK about 20% of sales. Approximate figures only.
+
+  - id: agm-2026-result-pr
+    path: Regulatory-News/2026/SenusPLC_Result-of-AGM-Announcement-V08072026.pdf
+    sha256: 06b4f6d7682efcf1cbcc77e01ddd5ca3aa4f0c33dc35d6d7a4877bb0cf53f5ef
+    bytes: 110631
+    media_type: application/pdf
+    pages: 2
+    text_layer: true
+    doc_type: press_release
+    subtype: agm_result
+    title: Result of AGM
+    issued: 2026-07-08
+    entity: senus-plc
+    period: null
+    unit: null
+    status: final
+    financial_data: none
+
+  - id: fy2026-results-notification-pr-2026-09-10
+    path: Regulatory-News/2026/Senus-NotificationofResultsFYJune2026-PR-VFINAL-APPROVED10092026.docx
+    sha256: 826942be80529e71dbb070d2978d0098bc0ef943039434d5ba5c5dee3ae9384b
+    bytes: 27969
+    media_type: application/pdf
+    pages: 2
+    text_layer: true
+    doc_type: press_release
+    subtype: results_notification
+    title: Notification of Results and Investor Presentation (FY2026)
+    issued: 2026-09-10
+    entity: senus-plc
+    period: FY2026
+    unit: null
+    status: superseded
+    superseded_by: fy2026-results-notification-pr-2026-09-25
+    financial_data: none
+    notes: >-
+      A PDF despite the .docx extension. Despite "FINAL-APPROVED" in its name, it is the EARLIER
+      notice: it set the FY2026 results date as 28 Sep 2026, and the 25 Sep notice moved it to
+      12 Oct 2026, when the preliminary results were actually published. See precedence rule 2.
+
+  - id: fy2026-results-notification-pr-2026-09-25
+    path: Regulatory-News/2026/Senus-NotificationofResultsFYJune2026-PR-V25092026.docx
+    sha256: 54ee6e4522b7d60f7019e8ac3cfea5626b2ea3f19f5cd999b871abc184592bbf
+    bytes: 27748
+    media_type: application/pdf
+    pages: 2
+    text_layer: true
+    doc_type: press_release
+    subtype: results_notification
+    title: Notification of Results and Investor Presentation (FY2026)
+    issued: 2026-09-25
+    entity: senus-plc
+    period: FY2026
+    unit: null
+    status: final
+    supersedes: fy2026-results-notification-pr-2026-09-10
+    financial_data: none
+    notes: >-
+      A PDF despite the .docx extension. The later notice: it sets the FY2026 results date as Monday
+      12 Oct 2026, which matches the preliminary results' actual date.
+
+  - id: fy2026-annual-report-publication-pr
+    path: Regulatory-News/2026/Senus_AnnualReportPublicationFY2026_PR_V28102026.docx
+    sha256: 77494644cfd9c01c7f0f0aebfb13c13bdce8e84b5d8182c5e6fb1c3a7e49f77f
+    bytes: 59388
+    media_type: application/pdf
+    pages: 2
+    text_layer: true
+    doc_type: press_release
+    subtype: annual_report_publication
+    title: Publication of Annual Report for the year ended 30 June 2026
+    issued: 2026-10-28
+    entity: senus-plc
+    period: FY2026
+    unit: null
+    status: final
+    financial_data: none
+    notes: A PDF despite the .docx extension.
+
+# Files in data/ that are deliberately not catalogued as sources.
+excluded:
+  - path: Assiduous_TechGradAssignment.pdf
+    reason: The assignment brief, not a Senus document. Never ingest it.
+  - path: Markets/README.md
+    sha256: 6f55b38f80233150e0f489e5a9deda21d4751557c9b1e06d8b11dbb5c9336eac
+    reason: >-
+      A one-line pointer to the live Euronext trading page for SENUS (ISIN IE000O0F49R3). It holds
+      no document. Market data, if used, comes from that page, with its own provenance.
+
+# How ingestion and validation choose between documents that overlap.
+precedence:
+  - rule: 1
+    title: Exact duplicates are ingested once.
+    detail: >-
+      Results/Senus_HalfYearResultsDec2025_PR_V19032026-FINAL-clean.pdf has the same SHA-256 as
+      h1-fy2026-results-pr. It is listed under that document's `duplicates`, so the copy is skipped,
+      not ingested twice.
+  - rule: 2
+    title: Decide versions by content and date, not by file name.
+    detail: >-
+      The two FY2026 results notifications look like a draft/final pair, but the one named
+      "FINAL-APPROVED" (10 Sep) is superseded by the later one (25 Sep), which moved the results
+      date to the one actually used (12 Oct). Prefer the `status: final` document. Neither notice
+      holds financial figures, so this affects dates only.
+  - rule: 3
+    title: Audited and final beats unaudited and preliminary for the same period.
+    detail: >-
+      FY2026: fy2026-annual-report wins over fy2026-preliminary-results-pr (FY2026 unaudited) once
+      the annual report is OCR'd and its audit opinion confirmed. FY2025:
+      fy2025-consolidated-financial-statements wins (audited, per the AGM circular and the prelim),
+      cross-checked against the Information Document
+      summary and the prelim's audited FY2025 comparatives.
+  - rule: 4
+    title: A disagreement is a validation finding, never silently resolved.
+    detail: >-
+      When two sources disagree on the same figure, the preferred source is loaded, and the
+      disagreement is stored and shown in the UI (CLAUDE.md §2.3).

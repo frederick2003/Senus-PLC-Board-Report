@@ -218,3 +218,19 @@ How AI tools were used to build this project: what each was asked, what was kept
   - **Shifted the roadmap one more sprint:** ingestion and parsing moves to Sprint 3, and submission to Sprint 8, the week of 11 Jan 2027. CLAUDE.md §8 is updated.
   - Chose to harden the ruleset on #35 (PRs required, no deletion or force-push, check pinned to the App).
 - **Left to the founder:** edit and confirm the draft Sprint 1 retro.
+
+### 1 Dec 2026: C-1 document catalogue (SEN-20)
+
+- **Asked:** begin C-1 after #37 merged.
+- **Agents:** Claude Code alone. Throwaway `uv run --no-project --with pypdf` scripts read the documents from the git-ignored `data/` folder; nothing was added to the project.
+- **Kept:**
+  - `data-catalog.yaml` with every value read from the documents themselves: text layers, magic bytes, PDF structure, and the Information Document for the entity history.
+  - Values that couldn't be read (the scans' units and audit opinions) are `null` with a reason, not guessed.
+  - A throwaway check showed all 21 files accounted for once, with every hash, size and format matching.
+- **Found (each changes how spec 004 must ingest):**
+  - 4 PDFs are image-only scans: every page an image, no fonts. They include the FY2026 annual report.
+  - 4 `.docx` files are PDFs.
+  - The three entity names in CLAUDE.md §3 are one company.
+  - The file named `FINAL-APPROVED` is the superseded notice. A rule that trusts file names would pick the stale one.
+- **Changed:** CLAUDE.md §3, in the same PR, because the facts it stated were wrong.
+- **Slip, caught before committing:** the first draft said ingestion already "refuses" mismatched hashes, and marked the leadership release as having no figures. Both were checked against the text and corrected.

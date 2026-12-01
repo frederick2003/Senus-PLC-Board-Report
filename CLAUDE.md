@@ -24,9 +24,10 @@ Deliverables are a deployed URL on AWS, a public GitHub repo, a README (architec
 ## 3. Domain facts to keep in mind
 
 - Currency is **EUR**. Store amounts as integer cents or `Decimal`, never floats. Record the unit each document reports in (€, €'000) and normalise on ingest.
-- The financial year ends **30 June**. Periods are `FY2025` (to 30 Jun 2025), `H1 FY2026` (to 31 Dec 2025), `FY2026` (to 30 Jun 2026). The IPO (Euronext Access Dublin) was on 22 Dec 2025.
-- There are separate entities: Senus PLC (group), Senus Limited, and ADF Farm Solutions (consolidated). Each figure records its reporting entity and its basis (consolidated or company-only).
-- The corpus contains drafts and finals of the same release (e.g. `...V25092026.docx` and `...VFINAL-APPROVED10092026.docx`). Track document version and status, and prefer final or approved versions when they conflict.
+- The financial year ends **30 June**. Periods are `FY2025` (to 30 Jun 2025), `H1 FY2026` (to 31 Dec 2025), `FY2026` (to 30 Jun 2026). The direct listing (Euronext Access+ Dublin) was on 22 Dec 2025.
+- Senus PLC, Senus Limited and ADF Farm Solutions Limited are **one legal company** (Irish reg. no. 605800) under three successive names: it was renamed Senus Limited on 10 Dec 2025 and re-registered as Senus PLC on 17 Dec 2025. Its subsidiaries are ADF Farm Solutions (UK) Ltd and Loamin Ltd (acquired 14 Nov 2025). Each figure records its reporting entity and its basis (consolidated group or company-only). `data-catalog.yaml` maps the name on each document to the entity.
+- Some releases exist in more than one version, and **file names mislead**: of the two FY2026 results notifications, `...VFINAL-APPROVED10092026` is the earlier, superseded one, and `...V25092026` replaced it. Decide version and status from content and date. Record them in `data-catalog.yaml` and follow its precedence rules: audited and final beats unaudited and preliminary, and any conflict is stored as a validation finding.
+- **Four source PDFs are scans with no text layer**, including the FY2026 annual report and the FY2025 consolidated statements, so they need OCR or a vision model. **Four `.docx` files are actually PDFs.** Detect the format from the file's content, never from its extension (`data-catalog.yaml`).
 - Benchmarks from the brief: FY2025 revenue €836,991; 138 customer accounts; Senus 2030 target of ≥50% sales CAGR for 2026–2030.
 
 ## 4. Architecture (target)
@@ -94,7 +95,7 @@ Jenkinsfile               CI/CD pipeline (declarative)
 ci/jenkins/               Jenkins controller image, plugins.txt, casc.yaml (JCasC), agent images
 ```
 
-`data/` and `*.pdf` are gitignored. Code must never assume the documents are in the repo. Sources are loaded via a seed script (local folder → S3), and the document catalogue (filename, SHA-256, type, period, version) is committed to `data-catalog.yaml` so the corpus is reproducible.
+`data/` and `*.pdf` are gitignored. Code must never assume the documents are in the repo. Sources are loaded via a seed script (local folder → S3), and the document catalogue (path, SHA-256, real format, doc type, entity, basis, period, unit, audit status, version status and precedence rules) is committed to `data-catalog.yaml` so the corpus is reproducible.
 
 ## 7. Spec-driven workflow
 
