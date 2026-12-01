@@ -202,3 +202,17 @@ How AI tools were used to build this project: what each was asked, what was kept
   - The check-runs REST endpoint hides superseded runs unless `filter=all` is passed. That is how the T4 orphaned `queued` runs were seen, and shown not to block.
   - `viewerCanMergeAsAdmin` doesn't reflect ruleset bypass.
 - **Slip:** a dead first `name=` assignment was left in the script draft and removed before the commit.
+
+### 1 Dec 2026: Sprint 1 close and Sprint 2 proposal (SEN-43)
+
+- **Asked:** close Sprint 1 first (CLAUDE.md §8), at the first session after it ended, before T10.
+- **Agents:** Claude Code alone. It flagged that the close was due when T9 started, and ran it once the founder agreed.
+- **Kept:**
+  - The closed sprint file, with the daily log filled honestly, including "no progress (no session)" for Fri–Sun and the missed mid-sprint check.
+  - A review that counts the goal as 1 of 3, and the 1 Dec work (repo public, T9) as Sprint 2, not Sprint 1.
+  - A retro drafted and marked for the founder to confirm.
+  - 12 issues retitled `[S2]` with moved due dates, and a `Sprint 2` milestone on Project 002. Both Linear sprint documents and the context document synced.
+  - Sprint 2 proposed with the carried items first. Corpus and decisions lead, per the retro.
+- **Left to the founder:**
+  - Sprint 2's scope and the retro.
+  - Whether to shift the roadmap one more sprint. The CLAUDE.md §8 table is untouched until then.
