@@ -371,7 +371,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
     - Secret scanning and push protection are to be turned on after going public.
   - **Follow-up:** SEN-42 gitignores `.claude/` (never committed, but not ignored).
   - **Founder step done:** `gh repo view --json visibility` → `PUBLIC`.
-- [ ] **T9: Ruleset as code.**
+- [x] **T9: Ruleset as code.** (SEN-38)
   - `ci/github/ruleset.json` (design §8).
   - `ci/scripts/apply-ruleset.sh`, idempotent.
   - Apply it **after founder confirmation**.
@@ -380,6 +380,22 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - `gh api repos/…/rulesets` shows it;
   - running the script twice changes nothing;
   - a red-check PR can't merge without the admin bypass.
+
+  _Evidence (1 Dec), PR #35:_
+  - **Dry run first:** `apply-ruleset.sh --dry-run` → `"Require Jenkins check" (not present)`, `would create it`. It sends nothing. An unknown argument exits 2.
+  - **Applied after founder confirmation:** `created: id 28479005`, then `verified: the live ruleset matches ci/github/ruleset.json`.
+  - **Idempotent:** a second run and a dry run both printed `up to date: nothing to change`, and `updated_at` stayed at the creation time (`13:24:57`).
+  - **`gh api repos/…/rulesets`:** `28479005 Require Jenkins check active`, with:
+    - `include: [refs/heads/dev, refs/heads/main]`;
+    - `required_status_checks: [{context: Jenkins}]`, `strict: false`;
+    - `bypass_actors: [{actor_id: 5, RepositoryRole, pull_request}]`.
+
+    The founder's `current_user_can_bypass` is `pull_requests_only`, which confirms actor 5 is the admin role, bypassing only when merging a PR. `rules/branches/dev` and `…/main` each apply exactly that rule.
+  - **Red check blocks the merge (AC-17).** Throwaway PR #36 (closed, branch deleted) had a deliberately failing test: `Jenkins` `failure`, `mergeStateStatus: BLOCKED`. It wasn't merged to test this: as admin, a merge could have bypassed the rule silently and put a failing test on `dev`. GitHub's own verdict is the evidence.
+  - **Green check passes.** #35: `Jenkins` `success`, `mergeStateStatus: CLEAN`.
+  - **T4's orphaned `queued` run doesn't block (design §5).** #35's head `8de019b` has two `Jenkins` runs, `completed/success` and an orphaned `queued`, and it is still `CLEAN`, so the ruleset reads the latest run. `5a59f15` (T7) shows the other direction: a later red run replaced an earlier green one.
+  - **Note:** the REST `commits/…/check-runs` endpoint defaults to `filter=latest` and hides superseded and orphaned runs. Use `?filter=all` to see them.
+  - **GraphQL's `viewerCanMergeAsAdmin` is `false` on both PRs.** It reports classic branch protection's admin override, not ruleset bypass.
 - [ ] **T10: Runbook, PR template and docs.**
   - `docs/runbooks/ci.md` covering start/stop/update, failed checks, recovery (scan, redelivery, Build Now), the CI bypass with the ADR-0007 recovery path, and disk pruning.
   - `.github/pull_request_template.md`.

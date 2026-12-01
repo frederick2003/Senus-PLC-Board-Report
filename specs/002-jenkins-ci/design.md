@@ -138,7 +138,7 @@ They are resolved once with `jenkins-plugin-cli --plugins <names> --list` agains
 
 GitHub's `/github-webhook/` endpoint triggers an event-driven scan of just the affected branch or PR, so builds start within seconds of a push (AC-7).
 
-**An orphaned `queued` check run per build (found in T4).** checks-api publishes a "queued" status when the build enters the queue, before the build exists. github-checks then creates a second `Jenkins` check run when the build starts, and that run is the one that goes in progress and then to the result. The first stays `queued`, linking to the job rather than the build. GitHub's latest-run view (the PR's checks list, `gh pr checks`) shows the real run. T9 must confirm that the required-check ruleset also reads the latest run. On these plugin versions there is no setting that stops the queued status: `skipProgressUpdates` still sends it.
+**An orphaned `queued` check run per build (found in T4).** checks-api publishes a "queued" status when the build enters the queue, before the build exists. github-checks then creates a second `Jenkins` check run when the build starts, and that run is the one that goes in progress and then to the result. The first stays `queued`, linking to the job rather than the build. GitHub's latest-run view (the PR's checks list, `gh pr checks`) shows the real run. **Confirmed in T9:** the ruleset reads the latest run. PR #35's head had a `success` run plus an orphaned `queued` run and was `CLEAN`; a red latest run blocks (`BLOCKED`). On these plugin versions there is no setting that stops the queued status: `skipProgressUpdates` still sends it.
 
 ## 6. Pipeline (AC-11 to AC-16)
 

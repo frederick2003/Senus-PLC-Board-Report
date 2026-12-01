@@ -183,3 +183,22 @@ How AI tools were used to build this project: what each was asked, what was kept
 - **Gotchas:**
   - A native Windows PostgreSQL service holds host port 5432, so local `e2e.sh` runs need `DB_PORT=55432`.
   - A push before the PR exists starts a branch build as well as the PR build. That gave a natural two-builds-at-once check.
+
+### 26 Nov – 1 Dec 2026: Spec 002 T8 (audit) and T9 (ruleset) (SEN-34, SEN-38)
+
+- **Asked:** begin T8, then T9 once the founder had made the repo public.
+- **Agents:** Claude Code alone, in the main checkout.
+- **T8 (audit), kept:**
+  - The audit covered everything GitHub would expose. That included the PR refs, which keep closed PRs and deleted branches readable, so they were fetched explicitly. Force-pushes were checked through the activity API.
+  - gitleaks ran in Docker at the pre-commit pin. Its one finding was traced to a planted test string and checked against the secret files by count, never printed.
+  - The GitHub PR and issue text was scanned too.
+  - The author-email exposure was raised as the founder's decision. It was kept out of Linear.
+  - The `.claude/` gitignore gap became its own issue (SEN-42), so T8 stayed no-code.
+- **T9 (ruleset), kept:**
+  - The ruleset file and an idempotent script. It compares before sending, reads back after, and has a `--dry-run`. It uses `gh`'s built-in jq because the Windows host has no `jq`.
+  - It was applied only after an explicit founder confirmation.
+  - Merge blocking was verified from GitHub's `mergeStateStatus`, not by attempting a merge. As admin, a merge could have bypassed the rule silently and landed a failing test on `dev`.
+- **Found:**
+  - The check-runs REST endpoint hides superseded runs unless `filter=all` is passed. That is how the T4 orphaned `queued` runs were seen, and shown not to block.
+  - `viewerCanMergeAsAdmin` doesn't reflect ruleset bypass.
+- **Slip:** a dead first `name=` assignment was left in the script draft and removed before the commit.
