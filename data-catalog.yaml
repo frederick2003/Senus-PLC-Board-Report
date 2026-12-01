@@ -91,7 +91,7 @@ periods:
     end: 2026-06-30
 
 doc_types:
-  annual_report: annual report with audited financial statements
+  annual_report: annual report with its financial statements (audit status per document)
   financial_statements: statutory financial statements filed on their own
   balance_sheet: a standalone balance sheet at a single date
   information_document: the Euronext Access admission document
@@ -142,10 +142,13 @@ documents:
     basis: consolidated
     period: FY2025
     unit: null
-    audited: null
+    audited: true
     status: final
     financial_data: primary
     notes: >-
+      `audited: true` on outside evidence, not the scan itself: the 2026 AGM circular presents
+      these statements "together with the reports of the directors and the auditors thereon", and
+      the FY2026 prelim labels its FY2025 comparatives "Audited".
       Scanned: no text layer, so the statement list is unread; `basis` is the title's and may become
       `mixed` after OCR, as for the FY2026 annual report. It is the group's own FY2025 accounts
       under its former name, appended
@@ -275,8 +278,9 @@ documents:
     notes: >-
       A PDF despite the .docx extension. Seven statements, two of them company-only (see
       `statements`), plus notes: FY2026 unaudited, FY2025 audited comparatives (turnover 998,002
-      and 836,991). Uses brackets for negatives. Superseded for FY2026 by the annual report when they
-      conflict.
+      and 836,991). Uses brackets for negatives. For FY2026 the annual report outranks it only once
+      the annual report's audit opinion is confirmed on OCR (precedence rule 3). Until then this is
+      the FY2026 source, and any conflict is a validation finding.
       KNOWN CONFLICT inside this document: the narrative (page 2) says revenue grew "19.2% to
       €988,002", but the P&L table says turnover 998,002, and only 998,002 gives 19.2% on
       836,991 (988,002 would be 18.0%). The table figure is right, and the narrative is a typo.
@@ -524,7 +528,8 @@ precedence:
     detail: >-
       FY2026: fy2026-annual-report wins over fy2026-preliminary-results-pr (FY2026 unaudited) once
       the annual report is OCR'd and its audit opinion confirmed. FY2025:
-      fy2025-consolidated-financial-statements wins, cross-checked against the Information Document
+      fy2025-consolidated-financial-statements wins (audited, per the AGM circular and the prelim),
+      cross-checked against the Information Document
       summary and the prelim's audited FY2025 comparatives.
   - rule: 4
     title: A disagreement is a validation finding, never silently resolved.
