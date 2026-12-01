@@ -4,7 +4,7 @@
 | --- | --- |
 | **Dates** | Mon 30 Nov – Sun 6 Dec 2026 |
 | **Goal** | Spec 002 ships: the `Jenkins` check is required, documented and signed off. The corpus is catalogued, and the decisions that block ingestion are recorded. Spec 004 (ingestion and parsing) is approved, so its tasks can start. |
-| **Status** | **Proposed** 1 Dec 2026, at the Sprint 1 close. Waiting for the founder to confirm the scope and the roadmap question below |
+| **Status** | **Confirmed** 1 Dec 2026 by the founder, as proposed (SEN-43). Proposed at the Sprint 1 close |
 | **Linear** | Team document "Sprint 2: Ship CI, catalogue the corpus, plan ingestion"; issues prefixed `[S2]` |
 
 Sprint 1's retro says to put corpus and decision work **before** a spec's tasks, because the ADRs and chores lost to spec 002 two sprints running. So C-1, ADR-0005 and ADR-0006 lead this sprint. Spec 002 needs only T10 and T11 now; T9 is in review. Spec 004 is committed only as far as an approved spec.
@@ -34,13 +34,9 @@ Carried over from Sprint 1 first, in the suggested order.
 | ADR-0003 | IaC tool: Terraform vs CDK (SEN-22) | Blocks spec 003 (AWS foundation) |
 | ADR-0004 | Auth: Cognito vs app-managed JWT (SEN-23) | Needed by the Board Report UI sprint |
 
-## Roadmap question (for the founder)
+## Roadmap
 
-CLAUDE.md §8 has Sprint 2 as ingestion and parsing **implemented**, plus the AWS foundation and IaC skeleton. This proposal only gets ingestion to an approved spec. There are two options:
-- **Shift the roadmap one more sprint (recommended).** Ingestion and parsing becomes Sprint 3, and submission moves to the week of 11 Jan 2027. The brief gives no deadline.
-- **Keep the roadmap.** Then spec 004's implementation and spec 003 (AWS) have to fit into Sprint 3 alongside extraction.
-
-CLAUDE.md §8's table is updated once the founder chooses.
+**Decided 1 Dec (founder): the roadmap shifts one more sprint.** CLAUDE.md §8 had Sprint 2 as ingestion and parsing implemented, plus the AWS foundation, but this sprint only gets ingestion to an approved spec. Ingestion and parsing (and the AWS foundation) move to Sprint 3, every later sprint moves a week, and submission is now Sprint 8, the week of 11 Jan 2027. The brief gives no deadline. CLAUDE.md §8 is updated.
 
 ## Out of scope this sprint
 
@@ -54,12 +50,12 @@ Extraction, metrics, auth implementation, any AWS resources or deploys, except t
 | Bedrock model access is still not requested (since Sprint 0). It blocks Sprint 3's extraction | C-4 is scheduled for a specific day (Wed 2 Dec) |
 | Spec 004 depends on the corpus catalogue | C-1 goes first |
 | The ADRs and chores lose to spec work again (Sprint 0 and Sprint 1 retros) | They are ordered first, and the mid-sprint check on **Thu 3 Dec** is held this time |
-| The required check's context is only the name `Jenkins`. Any app that can post a check or status could satisfy it (design §8, deferred) | Under review on PR #35. Pinning the App ID is a candidate follow-up |
+| The required check's context is only the name `Jenkins`. Any app that can post a check or status could satisfy it | The founder chose on 1 Dec to pin it to the GitHub App, and to add deletion, force-push and PR-only rules, on PR #35 |
 
 ## Daily log
 
 - **Mon 30 Nov:** no progress (no session).
-- **Tue 1 Dec:** The founder made the repo public, so T8 (SEN-34) is Done. T9 (SEN-38) implemented: `ci/github/ruleset.json` and an idempotent `apply-ruleset.sh`, applied after founder confirmation. A red check is `BLOCKED`, and T4's orphaned `queued` runs don't block. PR #35 opened. Sprint 1 closed, and this sprint proposed.
+- **Tue 1 Dec:** The founder made the repo public, so T8 (SEN-34) is Done. T9 (SEN-38) implemented: `ci/github/ruleset.json` and an idempotent `apply-ruleset.sh`, applied after founder confirmation. A red check is `BLOCKED`, and T4's orphaned `queued` runs don't block. PR #35 opened. Sprint 1 closed, and this sprint proposed (PR #37), then **confirmed by the founder as proposed**. The roadmap shifts one sprint (submission in the week of 11 Jan). The founder also chose to harden the ruleset on #35: block deletion and force-push, require PRs, and pin the check to the App.
 - **Wed 2 Dec:**
 - **Thu 3 Dec:** (mid-sprint check)
 - **Fri 4 Dec:**
