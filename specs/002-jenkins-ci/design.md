@@ -304,7 +304,11 @@ Publishing (§6.1) uses `allowEmptyResults: true` and `failOnError: false`, so a
   - `bypass_actors: [{ "actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "pull_request" }]`, where 5 is the built-in admin role.
 
   The `Jenkins` context must match the check name from §5 exactly. Pinning the GitHub App as the check's source (`integration_id`) is deferred, because the App ID differs per installation; it's noted as a follow-up.
-- **`apply-ruleset.sh`:** finds an existing ruleset by name with `gh api`, then creates or updates it. Running it twice changes nothing. It is run only after the founder confirms, because it changes the live repo.
+- **`apply-ruleset.sh`:** finds an existing ruleset by name with `gh api`, then creates or updates it. It is run only after the founder confirms, because it changes the live repo.
+  - **As built (T9):** the ruleset is named `Require Jenkins check`. The file spells out GitHub's defaults (`exclude: []`, `do_not_enforce_on_create: false`), so the stored ruleset compares equal to it.
+  - **Idempotent by comparison, not by blind `PUT`.** The script reads the live ruleset's `{name, target, enforcement, conditions, rules, bypass_actors}` and sends nothing when they equal the file. After a create or update it reads them back, and fails if GitHub stored something different.
+  - **`--dry-run`** reports what would change and sends nothing.
+  - **No `jq` dependency** (the Windows host has none): the comparison runs in `gh`'s built-in jq, with the file's JSON pasted in as a jq literal.
 - **`docs/runbooks/ci.md`:**
   - how to start, stop and update Jenkins;
   - how to read a failed check;
