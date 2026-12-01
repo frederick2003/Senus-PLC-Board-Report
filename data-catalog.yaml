@@ -4,26 +4,48 @@
 # never in the repo. This file pins the corpus: every document's path, SHA-256, real format, and
 # what it is. Ingestion (spec 004) is to seed from it and reject a file whose hash doesn't match.
 #
-# Check a local copy against it (Git Bash, from the repo root):
-#   find data -type f ! -name 'Assiduous_*' ! -name README.md -print0 \
-#     | xargs -0 sha256sum | sed 's| \*\?data/|  |' | sort -k2
-# and compare the hashes with `sha256` below.
+# Check a local copy against it (Git Bash on Windows or Linux, from the repo root). This lists
+# every file except the brief, as `sha256  path`; compare each line with the entry's `sha256`
+# (the duplicate copy shares its original's hash). Spec 004's ingest automates the check.
+#   find data -type f ! -path data/Assiduous_TechGradAssignment.pdf -print0 \
+#     | xargs -0 sha256sum | sed 's|[ *]*data/|  |' | sort -k2
 #
 # Built on 1 Dec 2026 by reading each document's text layer (pypdf) and PDF structure.
 # A value that could not be read from the document itself is marked `null`, with the reason in
-# `notes`, never guessed. Fields:
-#   path            relative to data/
-#   media_type      the real format, from the file's magic bytes. Four `.docx` files are PDFs.
-#   text_layer      false = a scanned image PDF: every page is an image and it embeds no fonts.
-#                   Text extraction returns nothing, so ingestion needs OCR or a vision model.
-#   doc_type        see doc_types below
-#   entity          the reporting entity's id (entities below); basis = consolidated | company
-#   period          FY2025 | H1 FY2026 | FY2026 (periods below), or a balance-sheet date
-#   unit            the unit of the document's financial tables: EUR = whole euro.
-#                   Highlights in press-release text are rounded to €k / €m.
-#   status          final | superseded, plus the precedence rules at the end
-#   financial_data  primary = full statements; summary = headline figures or KPIs only;
-#                   none = no financial figures
+# `notes`, never guessed.
+#
+# Fields of each document. (R) = always present. (F) = present, possibly null, whenever
+# `financial_data` is primary or summary; omitted when it is none.
+#   id               (R) stable id that other entries refer to
+#   path             (R) relative to data/
+#   sha256, bytes    (R) of the file at `path`
+#   duplicates       other paths holding byte-identical copies: skip them (precedence rule 1)
+#   media_type       (R) the real format, from the magic bytes. Four `.docx` files are PDFs.
+#   pages            (R) page count
+#   text_layer       (R) false = a scanned image PDF: every page an image, no fonts embedded.
+#                    Text extraction returns nothing, so ingestion needs OCR or a vision model.
+#   doc_type         (R) see doc_types below; press releases also have a `subtype`
+#   title            (R) as printed on the document
+#   issued           date of issue, or null when not printed (a note says if it is a PDF
+#                    creation date instead)
+#   entity           (R) the reporting entity's id (entities below)
+#   name_on_document the entity's name as printed, when it is a former name
+#   basis            (F) consolidated | company | mixed. A mixed document lists each statement
+#                    and its own basis under `statements`, so company-only figures are never
+#                    loaded as group figures.
+#   statements       the financial statements a document contains, each with its basis, as
+#                    headed in the document. Given for every text-layer document that holds
+#                    full statements; for a scan, after OCR.
+#   period           (R) FY2025 | H1 FY2026 | FY2026 (periods below), or null
+#   as_at            the balance-sheet date, for a document that reports a single date
+#   unit             (F) the unit of the financial tables: EUR = whole euro. Highlights in
+#                    press-release text are rounded to €k and €m.
+#   audited          (F) true | false | null (not yet confirmed); see precedence rule 3
+#   status           (R) final | superseded; superseded ones name `superseded_by`, and the newer
+#                    one names `supersedes`
+#   financial_data   (R) primary = full statements; summary = headline figures or KPIs only;
+#                    none = no financial figures
+#   notes            free text: provenance, known conflicts, extraction hazards
 
 schema_version: 1
 catalogued_on: 2026-12-01
@@ -98,9 +120,12 @@ documents:
     status: final
     financial_data: primary
     notes: >-
-      Scanned: no text layer, so the unit and the audit opinion couldn't be read yet (check on OCR).
+      Scanned: no text layer, so the unit, the audit opinion and the statement list couldn't be
+      read yet (check on OCR). `basis` is the title's; Irish statutory accounts usually also hold
+      a company balance sheet, in which case it becomes `mixed` with `statements`.
       `issued` is the date of the publication release (fy2026-annual-report-publication-pr). This is
-      the final FY2026 source: it outranks the unaudited preliminary results.
+      the final FY2026 source. It outranks the unaudited preliminary results once its audit
+      opinion is confirmed on OCR (precedence rule 3); until then `audited` is null.
 
   - id: fy2025-consolidated-financial-statements
     path: Documents/2025/ADF-Farm-Solutions-Consolidated-Financial-Statements-30-June-2025.pdf
@@ -121,7 +146,9 @@ documents:
     status: final
     financial_data: primary
     notes: >-
-      Scanned: no text layer. It is the group's own FY2025 accounts under its former name, appended
+      Scanned: no text layer, so the statement list is unread; `basis` is the title's and may become
+      `mixed` after OCR, as for the FY2026 annual report. It is the group's own FY2025 accounts
+      under its former name, appended
       to the Information Document (§3). Cross-check: FY2025 turnover 836,991 in the Information
       Document and as the audited comparative in the FY2026 preliminary results.
 
@@ -138,7 +165,8 @@ documents:
     entity: senus-plc
     name_on_document: Senus Limited
     basis: company
-    period: as at 2025-12-08
+    period: null
+    as_at: 2025-12-08
     unit: null
     audited: null
     status: final
@@ -157,12 +185,12 @@ documents:
     text_layer: true
     doc_type: information_document
     title: Information Document, Direct Listing on Euronext Access
-    issued: 2025-12-17
+    issued: 2025-12-17  # the PDF creation date; the listing release followed on 18 Dec
     entity: senus-plc
     basis: consolidated
     period: FY2025
-    # `issued` is the PDF creation date; the listing release followed on 18 Dec.
     unit: EUR
+    audited: true
     status: final
     financial_data: summary
     notes: >-
@@ -201,6 +229,10 @@ documents:
     issued: 2026-03-19
     entity: senus-plc
     basis: consolidated
+    statements:
+      - {name: Consolidated profit and loss account, basis: consolidated}
+      - {name: Consolidated balance sheet, basis: consolidated}
+      - {name: Consolidated cash flow statement, basis: consolidated}
     period: H1 FY2026
     unit: EUR
     audited: false
@@ -226,17 +258,29 @@ documents:
     title: Preliminary Results for the year ended 30 June 2026
     issued: 2026-10-12
     entity: senus-plc
-    basis: consolidated
+    basis: mixed
+    statements:
+      - {name: Consolidated profit and loss account, basis: consolidated}
+      - {name: Consolidated statement of comprehensive income, basis: consolidated}
+      - {name: Consolidated balance sheet, basis: consolidated}
+      - {name: Company balance sheet, basis: company}
+      - {name: Consolidated statement of changes in equity, basis: consolidated}
+      - {name: Company statement of changes in equity, basis: company}
+      - {name: Consolidated statement of cash flows, basis: consolidated}
     period: FY2026
     unit: EUR
     audited: false
     status: final
     financial_data: primary
     notes: >-
-      A PDF despite the .docx extension. Consolidated P&L, comprehensive income, balance sheet and
-      company balance sheet: FY2026 unaudited, FY2025 audited comparatives (turnover 998,002 and
-      836,991). Uses brackets for negatives. Superseded for FY2026 by the annual report when they
+      A PDF despite the .docx extension. Seven statements, two of them company-only (see
+      `statements`), plus notes: FY2026 unaudited, FY2025 audited comparatives (turnover 998,002
+      and 836,991). Uses brackets for negatives. Superseded for FY2026 by the annual report when they
       conflict.
+      KNOWN CONFLICT inside this document: the narrative (page 2) says revenue grew "19.2% to
+      €988,002", but the P&L table says turnover 998,002, and only 998,002 gives 19.2% on
+      836,991 (988,002 would be 18.0%). The table figure is right, and the narrative is a typo.
+      Extraction must take the table, and validation should report this as a finding.
 
   # --- Other regulatory news, in date order ----------------------------------------------------
   - id: direct-listing-launch-pr
@@ -251,8 +295,10 @@ documents:
     title: Senus PLC Direct Listing on Euronext Access Dublin
     issued: 2025-12-18
     entity: senus-plc
+    basis: consolidated
     period: FY2025
     unit: EUR
+    audited: true
     status: final
     financial_data: summary
     notes: >-
@@ -340,8 +386,10 @@ documents:
     title: Executive Leadership Transition and Notice of Results
     issued: 2026-06-24
     entity: senus-plc
-    period: null
+    basis: consolidated
+    period: FY2025
     unit: EUR
+    audited: true
     status: final
     financial_data: summary
     notes: Only financial figure is the FY2025 revenue (€836,991), repeated in the notes to editors.
@@ -358,8 +406,10 @@ documents:
     title: AGM Statement
     issued: 2026-07-08
     entity: senus-plc
+    basis: consolidated
     period: FY2026
     unit: EUR
+    audited: false
     status: final
     financial_data: summary
     notes: >-
