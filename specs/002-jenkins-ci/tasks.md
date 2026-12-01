@@ -348,13 +348,29 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
 
 ## Track D: merge gate and docs
 
-- [ ] **T8: Pre-publication audit.** No code.
+- [x] **T8: Pre-publication audit.** No code. (SEN-34)
   - `gitleaks git --log-opts=--all`.
   - A history search for PDF/DOCX files, the brief files and `.claude/`.
   - A report on the issue.
   - **Founder step:** make the repository public.
 
   _ACs: AC-17 (precondition)._ _Check:_ the audit report is clean (or findings are fixed first); the repo is public.
+
+  _Evidence (26 Nov; the repo was made public before 1 Dec). The full report is on SEN-34:_
+  - **Scope: everything GitHub exposes.**
+    - All 22 remote branches, plus the 34 PR refs (`refs/pull/*/head`), fetched explicitly. GitHub keeps closed PRs and deleted branches readable through those refs. That makes 116 commits: 84 non-merge commits and 32 merges.
+    - Force-pushes: 0 (activity API), so no replaced commits are reachable only by SHA.
+  - **gitleaks v8.30.0** (the pre-commit pin, run in Docker with `.gitleaks.toml`), `gitleaks git --log-opts=--all --redact`: 84 commits scanned (merges are skipped; their content is in their parents), **1 finding, a false positive**.
+    - It is `generic-api-key` in `tasks.md:57`, commit `787160f`. That is T1's evidence quoting the made-up `token:<32 hex>` line planted to test the allowlist.
+    - It matches none of the local secret files (compared by count, never printed). It is in 2 commits only: added by `787160f`, replaced by `208422c`.
+    - No action. A history rewrite couldn't reach the PR refs anyway.
+  - **Files:** no PDF/DOC/DOCX ever added. `Project-Context.md`, `Project-Requirements.md` and `.claude/` are never in any commit. No `data/`, `.env*` (apart from `.example`), key, certificate or `secrets/` file (apart from the README) was ever added. The largest blob is `pnpm-lock.yaml`, 181 KB.
+  - **GitHub text** (every issue and PR body and comment, about 514 KB): no smee channel URL, no token-shaped string, no email address. The history only has smee placeholders.
+  - **Founder decisions:**
+    - Every commit carries the founder's personal email. It is accepted, because the PR refs keep it anyway; noreply settings are recommended for future commits.
+    - Secret scanning and push protection are to be turned on after going public.
+  - **Follow-up:** SEN-42 gitignores `.claude/` (never committed, but not ignored).
+  - **Founder step done:** `gh repo view --json visibility` → `PUBLIC`.
 - [ ] **T9: Ruleset as code.**
   - `ci/github/ruleset.json` (design §8).
   - `ci/scripts/apply-ruleset.sh`, idempotent.
