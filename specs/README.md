@@ -58,8 +58,8 @@ Draft ──► In review ──► Approved ──► In progress ──► Shi
 
 ## Writing one
 
-1. Create `specs/NNN-slug/spec.md` with the next free number. Draft all three sections, then stop **once** for the founder's review (CLAUDE.md §7). Review comments are folded in or closed in the same pass, and the spec moves to Approved.
-2. Create a Linear Project in team `SEN` named `NNN Title`. Put the spec's GitHub links in the Project description, and add a `Linear` row to the spec header linking back to the Project.
+1. Create a Linear Project in team `SEN` named `NNN Title` when drafting starts, so review findings have somewhere to be parked. Put the spec's GitHub links in the Project description.
+2. Create `specs/NNN-slug/spec.md` with the next free number, with a `Linear` row in its header linking back to the Project. Draft all three sections, then stop **once** for the founder's review (CLAUDE.md §7). Review comments are folded in, or parked in the Project's *Review notes* and closed, in the same pass, and the spec moves to Approved.
 3. Once the spec is Approved, create one issue per task group in the Tasks section:
    - **Title:** `[S<n>] NNN G<k>: <group title>` (or `T<k>` for a single task), where `S<n>` is the sprint the group is planned for.
    - **Milestone:** the Project's `Sprint <n>` milestone, with its target date set to the sprint's end.
