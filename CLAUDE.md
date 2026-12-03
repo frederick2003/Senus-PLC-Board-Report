@@ -12,6 +12,8 @@ The part assessors will weigh most is the **extraction pipeline**: source PDFs/D
 
 Deliverables are a deployed URL on AWS, a public GitHub repo, a README (architecture, technologies, AI-assisted workflow, assumptions, validation), a YouTube demo, and an optional one-page write-up.
 
+**Deadline: Mon 21 Dec 2026** is the earliest date the founder may be asked to submit, so everything must be submittable by **Sun 20 Dec** (decided 3 Dec, SEN-45). Scope trade-offs are in §8.
+
 ## 2. Non-negotiable principles
 
 1. **Provenance on every number.** Every extracted figure stores its source document, page (or DOCX paragraph or table), the raw text snippet, the extraction run ID, the model ID, and a confidence score. If a figure has no provenance, it does not go into the database.
@@ -33,30 +35,35 @@ Deliverables are a deployed URL on AWS, a public GitHub repo, a README (architec
 ## 4. Architecture (target)
 
 ```
-            ┌──────────────┐    HTTPS     ┌─────────────────────┐
-  CEO ────► │ Next.js app  │ ───────────► │ FastAPI (API)       │
-            │ (ECS/Fargate)│ ◄─────────── │ /reports /metrics   │
-            └──────────────┘   OpenAPI    │ /documents /ask     │
-                                          └────────┬────────────┘
-                                                   │ enqueue (SQS)
-                   ┌──────────────┐        ┌───────▼────────────┐
-  source docs ───► │ S3 (raw docs)│ ─────► │ Extraction worker  │──► AWS Bedrock (Claude)
-                   └──────────────┘        │ parse→extract→     │──► Bedrock embeddings
-                                           │ validate→load      │
-                                           └───────┬────────────┘
-                                                   ▼
-                              ┌─────────────────────────────────────┐
-                              │ RDS PostgreSQL + pgvector           │
-                              │ documents, chunks(+embeddings),     │
-                              │ periods, line_items, facts(+source),│
-                              │ validations, metrics, commentary    │
-                              └─────────────────────────────────────┘
+            ┌──────────────── one EC2 instance, docker compose ─────────────────┐
+            │  ┌──────────────┐          ┌─────────────────────┐                │
+  CEO ─────►│  │ Caddy (TLS)  │────────► │ Next.js app (web)   │                │
+   HTTPS    │  └──────┬───────┘          └──────────┬──────────┘                │
+            │         │ /api                        │ OpenAPI                   │
+            │         ▼                             ▼                           │
+            │  ┌─────────────────────────────────────────────┐                 │
+            │  │ FastAPI (api)  /reports /metrics /documents │                 │
+            │  │                /findings /ask               │                 │
+            │  │  in-process extraction runner (ADR-0005)    │──► Anthropic API (Claude)
+            │  │  parse→classify→extract→validate→load       │──► embeddings (ADR-0006)
+            │  └──────┬───────────────────────────┬──────────┘                 │
+            │         ▼                           │                            │
+            │  ┌────────────────────────────────┐ │                            │
+            │  │ PostgreSQL 16 + pgvector (db)  │ │                            │
+            │  │ documents, chunks, periods,    │ │                            │
+            │  │ facts(+source), validations,   │ │                            │
+            │  │ metrics, commentary            │ │                            │
+            │  └────────────────────────────────┘ │                            │
+            └─────────────────────────────────────┼────────────────────────────┘
+                                                  ▼
+                              S3: raw source documents, nightly pg_dump backups
 ```
 
-- **Pipeline stages** (each a named, separately testable function in `backend/src/app/llm/` or `services/extraction/`): `ingest` (hash and store in S3, register the document) → `parse` (text, tables and page map from PDF/DOCX) → `classify` (doc type, period, entity) → `extract` (schema-constrained Claude call returning Pydantic models) → `validate` (accounting identities and cross-document checks) → `load` (upsert facts with provenance) → `embed` (chunks into pgvector for RAG).
+- **Hosting (decided 3 Dec, SEN-45; ADR-0009 to record it):** a single EC2 instance runs the same compose stack as local development, plus Caddy for TLS, provisioned with Terraform (ADR-0003). This replaces the earlier target of ECS Fargate, RDS and an ALB. Postgres runs in a container with a nightly `pg_dump` to S3. Extraction runs in-process in the API container (ADR-0005), not in an SQS worker.
+- **Pipeline stages** (each a named, separately testable function in `backend/src/app/llm/` or `services/extraction/`): `ingest` (hash and store in S3, register the document) → `parse` (text, tables and page map from PDF/DOCX; Claude vision for scans) → `classify` (doc type, period, entity) → `extract` (schema-constrained Claude call returning Pydantic models) → `validate` (accounting identities and cross-document checks) → `load` (upsert facts with provenance) → `embed` (chunks into pgvector for RAG).
 - **Metrics layer:** a pure Python module, one function per metric, documented formulas, with golden-value tests against hand-checked figures.
 - **AI layer:** commentary generation and a Q&A assistant over pgvector retrieval plus structured facts, with citations.
-- Architectural decisions go in `docs/adr/NNNN-title.md`, following ADR-0001 and `docs/adr/README.md`: Nygard format, one decision per file, accepted ADRs never edited (supersede them instead). Cite an ADR by its ID rather than restating its reasoning. Decisions still open, scheduled for Sprint 1: CI/CD on Jenkins (ADR-0002), IaC tool (ADR-0003, Terraform or CDK), auth (ADR-0004, Cognito or app-managed JWT), background jobs (ADR-0005, SQS with a worker or an in-process runner), and embedding model (ADR-0006).
+- Architectural decisions go in `docs/adr/NNNN-title.md`, following ADR-0001 and `docs/adr/README.md`: Nygard format, one decision per file, accepted ADRs never edited (supersede them instead). Cite an ADR by its ID rather than restating its reasoning. Decisions to record in Sprint 2 (the founder chose the direction on 3 Dec, SEN-45): IaC tool (ADR-0003, Terraform), auth (ADR-0004, app-managed JWT with a seeded CEO account), background jobs (ADR-0005, in-process runner), hosting and CD (ADR-0009, one EC2 instance; supersedes ADR-0002 in part), and LLM provider (ADR-0010, the Anthropic API). The embedding model (ADR-0006) is decided when spec 006 starts.
 
 ## 5. Tech stack
 
@@ -64,20 +71,20 @@ Deliverables are a deployed URL on AWS, a public GitHub repo, a README (architec
 | ------------- | ---------------------------------------------------------------------------------------- |
 | Frontend      | Next.js 15 (App Router), React 19, TypeScript strict, Tailwind, TanStack Query, Recharts or similar, pnpm |
 | Backend       | Python 3.12, FastAPI, Pydantic v2, async SQLAlchemy 2.0 + asyncpg, Alembic, uv           |
-| AI            | AWS Bedrock: Claude for extraction, commentary and Q&A; a Bedrock embedding model; pgvector |
-| Data          | PostgreSQL 16 + pgvector (RDS in prod, Docker locally); S3 for documents                 |
+| AI            | Anthropic API (Claude) for extraction, vision OCR of scans, commentary and Q&A (ADR-0010); embedding model TBD (ADR-0006); pgvector |
+| Data          | PostgreSQL 16 + pgvector (a container, locally and on EC2); S3 for documents and backups |
 | Testing       | pytest (+ testcontainers for Postgres), Vitest + RTL + MSW, Playwright for E2E           |
 | Quality       | ruff, mypy --strict, ESLint, tsc, pre-commit                                             |
-| DevOps        | Docker, docker compose (local), Jenkins CI/CD (declarative `Jenkinsfile`, JCasC, Docker agents), ECR, ECS Fargate, IaC under `infra/` |
+| DevOps        | Docker, docker compose (local and prod), Jenkins CI (declarative `Jenkinsfile`, JCasC, Docker agents, runs locally), EC2 + Caddy, Terraform under `infra/`, deploy script `ci/scripts/deploy.sh` |
 | Observability | structlog JSON logs → CloudWatch; LLM token and cost logging per call                    |
 
-Bedrock model IDs, region and inference profiles live in `Settings`, never in code. Tests never call Bedrock; they use the fake `LLMClient` (see `backend/CLAUDE.md` §13).
+Claude model IDs (e.g. `claude-sonnet-5-5` for bulk extraction, `claude-opus-5-5` for hard pages and commentary, confirmed by the eval set) live in `Settings`, never in code. `ANTHROPIC_API_KEY` comes from `.env` locally and from SSM Parameter Store on EC2. Tests never call a real LLM; they use the fake `LLMClient` (see `backend/CLAUDE.md` §13).
 
 ## 6. Repository layout
 
 ```
 CLAUDE.md                 this file
-specs/NNN-<feature>/      requirements.md, design.md, tasks.md (one folder per feature)
+specs/NNN-<feature>/      spec.md (from 003 on); 001 and 002 use requirements.md, design.md, tasks.md
 sprints/sprint-N.md       sprint goal, committed specs, daily log, review, retro
 docs/
   adr/                    architecture decision records
@@ -90,7 +97,7 @@ frontend/                 Next.js app (see frontend/CLAUDE.md)
 AI/                       prompt experiments, eval sets and notebooks (not production code)
 infra/                    IaC for AWS
 data/                     local source documents (gitignored; prod copies live in S3)
-docker-compose.yml        local Postgres+pgvector, API, worker, web
+docker-compose.yml        Postgres+pgvector, API (with the in-process extraction runner), web; the same stack runs on EC2
 Jenkinsfile               CI/CD pipeline (declarative)
 ci/jenkins/               Jenkins controller image, plugins.txt, casc.yaml (JCasC), agent images
 ```
@@ -99,17 +106,20 @@ ci/jenkins/               Jenkins controller image, plugins.txt, casc.yaml (JCas
 
 ## 7. Spec-driven workflow
 
-No feature code is written without a spec. For each feature:
+No feature code is written without a spec. From spec 003 on, specs are **lean** (decided 3 Dec for the 21 Dec deadline, SEN-45): one file, `specs/NNN-<feature>/spec.md`, with three sections.
 
-1. **Requirements:** `specs/NNN-<feature>/requirements.md` holds the user stories ("As a Board member, I want…") and numbered acceptance criteria (`AC-1`, `AC-2`, …) that are testable. It also lists what is out of scope.
-2. **Design:** `design.md` covers the data model changes (with an ERD in Mermaid), API contracts, UI sketch, sequence diagram for flows, error cases, and the test plan. A significant decision becomes an ADR.
-3. **Tasks:** `tasks.md` is an ordered checklist of small tasks. Each task references the ACs it satisfies and names its tests. Each task should fit in one PR.
+1. **Requirements:** user stories ("As a Board member, I want…"), numbered, testable acceptance criteria (`AC-1`, `AC-2`, …), and what is out of scope, including what is cut first if time runs short.
+2. **Design:** data model changes (with an ERD in Mermaid), API contracts, a UI sketch, the flow, error cases and the test plan, kept to what the tasks need. A significant decision becomes a short ADR.
+3. **Tasks:** an ordered checklist. Each task references the ACs it satisfies and names its tests. Each task should fit in one PR.
+
+Then:
+
 4. **Implement:** work task by task. Tests come first or alongside the code, and each test name references the AC it covers where it helps.
 5. **Verify:** every AC is checked off with evidence (a test name, a screenshot or a command output). The spec is updated if the implementation deviated.
 
-When asked to "start feature X", Claude drafts `requirements.md` first and stops for review before writing the design. When asked to implement, Claude works from `tasks.md` and ticks items off as they land.
+When asked to "start feature X", Claude drafts the whole `spec.md` and stops **once** for the founder's review. When asked to implement, Claude works from its Tasks section and ticks items off as they land. Specs 001 and 002 keep their three-file layout.
 
-The spec lifecycle and how it maps to Linear are in `specs/README.md`. Each spec has a Linear Project in team `SEN` with the same name. Task issues are created when a spec is Approved. Bugs, chores and ADRs are standalone issues. Linear holds **state** (what is in flight, hand-offs); the spec holds **intent**; this file and the code hold **facts**. Start each session with the Linear document "Senus: agent context (read first)".
+The spec lifecycle and how it maps to Linear are in `specs/README.md`. Each spec has a Linear Project in team `SEN` with the same name. When a spec is Approved, one issue is created per task group (about 3–6 per spec), not per task. Bugs, chores and ADRs are standalone issues. Linear holds **state** (what is in flight, hand-offs); the spec holds **intent**; this file and the code hold **facts**. Start each session with the Linear document "Senus: agent context (read first)".
 
 ## 8. Sprints
 
@@ -136,25 +146,26 @@ We run weekly sprints, Monday to Sunday. Each `sprints/sprint-N.md` holds the go
    - Adjust the roadmap below if dates shift.
 5. **Hand off.** Update the Linear context document (current focus, decisions log), and log the session in `docs/ai-workflow.md`. Commit the sprint files through a `chore/` PR into `dev`.
 
-Planned roadmap (adjust at each sprint planning). It has shifted one sprint twice: at the Sprint 0 review (SEN-27), when the decisions and CI work carried into Sprint 1, and at the Sprint 1 close (SEN-43), when finishing CI, the corpus catalogue and the ingestion spec took Sprint 2. The brief gives no submission deadline.
+**Lighter routine until submission (decided 3 Dec, SEN-45):** the daily log is one line, the review is the outcome per item, and the retro is three lines. Sprint 4 closes after submission.
+
+Planned roadmap. It shifted one sprint twice: at the Sprint 0 review (SEN-27) and at the Sprint 1 close (SEN-43). On **3 Dec** the founder set the deadline (Mon 21 Dec, see §1), and the old Sprints 3–8 were compressed into Sprints 3 and 4 (SEN-45).
 
 | Sprint | Dates | Goal |
 | ------ | ----- | ---- |
 | 0 | 16–22 Nov | Foundations: repo scaffold, docker compose, test harnesses, pre-commit (spec 001, shipped) |
 | 1 | 23–29 Nov | Decisions, CI and the corpus: ADRs, Jenkins CI (spec 002). Closed with the goal partly met (CI only) |
-| 2 | 30 Nov–6 Dec | Ship CI, catalogue the corpus, plan ingestion: spec 002 shipped, document catalogue, ADR-0005 and ADR-0006, Bedrock access, spec 004 approved |
-| 3 | 7–13 Dec | Ingestion and parsing: S3 ingest, PDF/DOCX parsing with page maps, classification, data model v1 and migrations; AWS foundation and IaC skeleton |
-| 4 | 14–20 Dec | Extraction and validation: schema-constrained Bedrock extraction, accounting checks, cross-document reconciliation, review UI for flagged facts |
-| 5 | 21–27 Dec | Metrics and API: metrics layer with golden tests, report and metric endpoints, OpenAPI → frontend types |
-| 6 | 28 Dec–3 Jan | Board Report UI: auth, dashboard tabs per metric area, period selector, drill-down to source, report and export view |
-| 7 | 4–10 Jan | AI layer and deploy: grounded commentary, Q&A with citations, AWS deploy, E2E tests on the deployed environment |
-| 8 | 11–17 Jan | Hardening and submission: polish, performance and security pass, README, validation write-up, demo script and recording |
+| 2 | 30 Nov–6 Dec | Re-plan, decide, close CI: document catalogue, spec 002 shipped, ADR-0003/0004/0005/0009/0010, Anthropic API smoke call, specs 003 and 004 approved |
+| 3 | 7–13 Dec | Skeleton live, extraction end to end: spec 003 (EC2 deploy, live HTTPS URL by Tue 8 Dec); spec 004 (data model, ingest, parse with vision OCR, classify, extract, validate, load with provenance, eval accuracy); spec 005 approved |
+| 4 | 14–20 Dec | Board Report, AI, submission: spec 005 (metrics with golden tests, API, auth, dashboard, drill-down, findings view); spec 006 (commentary, then Q&A); freeze Fri 18 Dec; docs Sat; demo recorded Sun 20 Dec |
+| — | Mon 21 Dec | Buffer: submit only, no feature work |
+
+**Cut order if we slip:** (1) Q&A and embeddings; (2) solvency and returns tabs shown as "not disclosed"; (3) PDF export, replaced by a print view; (4) Playwright on the deployed URL, replaced by a curl smoke test; (5) the one-page write-up. Provenance, validation findings, deterministic metrics and the live deploy are never cut.
 
 ## 9. Git and multi-agent workflow
 
 - Branches: `main` holds released, deployable code. `dev` is for integration. Feature branches are `feat/NNN-short-name`, `fix/...` or `chore/...`, cut from `dev`.
 - Commits use Conventional Commits (`feat(extraction): add balance sheet schema`). Commit or push only when asked.
-- Every change goes through a PR into `dev`, the required `Jenkins` check must be green, and the PR description links the spec and the ACs it covers. While Jenkins runs locally (until spec 003), the founder alone may bypass the check, using the repository ruleset's admin bypass. The bypass is allowed only when Jenkins can't be started, only when all three `ci/scripts` gates pass locally at the PR head SHA, and after a bypass the target branch is frozen: nothing else merges into it until Jenkins has built the bypassed merge commit green. If that build is red, only fix PRs may merge, each cut from the frozen branch and merged with a green `Jenkins` check, never by bypass, and the freeze lifts when Jenkins builds the resulting head green (ADR-0007). The PR then records a **CI bypass** section with the reason, the head SHA and the gate results. Agents never bypass the check or merge with `--admin` (ADR-0002). The PR title includes the Linear issue ID (`SEN-N`), so Linear links the PR and moves the issue. `dev` → `main` is the release step and triggers deployment.
+- Every change goes through a PR into `dev`, the required `Jenkins` check must be green, and the PR description links the spec and the ACs it covers. While Jenkins runs locally (it stays local until after submission, ADR-0009), the founder alone may bypass the check, using the repository ruleset's admin bypass. The bypass is allowed only when Jenkins can't be started, only when all three `ci/scripts` gates pass locally at the PR head SHA, and after a bypass the target branch is frozen: nothing else merges into it until Jenkins has built the bypassed merge commit green. If that build is red, only fix PRs may merge, each cut from the frozen branch and merged with a green `Jenkins` check, never by bypass, and the freeze lifts when Jenkins builds the resulting head green (ADR-0007). The PR then records a **CI bypass** section with the reason, the head SHA and the gate results. Agents never bypass the check or merge with `--admin` (ADR-0002). The PR title includes the Linear issue ID (`SEN-N`), so Linear links the PR and moves the issue. `dev` → `main` is the release step; the founder then runs the deploy script (§11).
 - **CodeRabbit** reviews every PR into `dev` and `main` automatically (config in `.coderabbit.yaml`, which repeats the rules from the CLAUDE.md files that CI doesn't enforce). Resolve or answer its comments before merging. If it pauses after several pushes, comment `@coderabbitai review`. When a rule changes, update CLAUDE.md first, then `.coderabbit.yaml`.
 - Parallel work: independent tasks can run in separate git worktrees (one agent per branch). Common splits are backend and frontend for the same spec, or implementation and tests. Before merging, run `/code-review` and reconcile any spec drift.
 - Log notable AI usage in `docs/ai-workflow.md` as you go: which tool or agent, what it was asked, what was kept or changed, and why. The README's "AI-assisted development workflow" section is built from this log.
@@ -174,19 +185,20 @@ Never weaken, skip or delete a failing test to make CI pass. Fix the cause or fl
 
 ## 11. CI/CD and environments
 
-- **Decision record:** ADR-0002. Jenkins runs locally in Docker for now (`ci/jenkins/docker-compose.yml`), with a smee.io relay delivering GitHub webhooks. It moves to EC2 with spec 003.
+- **Decision record:** ADR-0002, superseded in part by ADR-0009 (to be written in Sprint 2). Jenkins runs locally in Docker (`ci/jenkins/docker-compose.yml`), with a smee.io relay delivering GitHub webhooks. Because of the 21 Dec deadline it **stays local**; moving it to EC2 is post-submission work.
 - **Jenkins setup:** a multibranch pipeline (GitHub Branch Source plugin) discovers branches and PRs through a GitHub webhook and reports each build to the PR as a GitHub status check. The controller is configured entirely in code (`ci/jenkins/`: Dockerfile, `plugins.txt`, `casc.yaml`), so it can be rebuilt from scratch. Nothing is configured by hand in the UI.
 - **Pipeline:** a declarative `Jenkinsfile` at the repo root. Stages run in throwaway Docker agents (`agent { docker { image ... } }`) so builds are reproducible and match local. The controller has 0 executors. A permanent agent container runs these, using the host's Docker socket (ADR-0002 records the trade-off). Keep logic in versioned scripts (e.g. `ci/scripts/*.sh`) rather than long inline Groovy, so every stage can also be run locally.
 - **CI on every PR and branch:** lint, type-check and tests for backend and frontend run as `parallel` stages, with a Postgres+pgvector sidecar for integration tests; then Docker image builds; then Playwright against the compose stack. Publish JUnit and coverage reports to Jenkins.
-- **CD on merge to `main`:** build and push images to ECR, run Alembic migrations as a one-off ECS task, deploy the ECS services, smoke-test the live URL, then require a manual `input` approval before any infrastructure apply.
-- **Credentials:** Jenkins runs on EC2 with an IAM instance role, the equivalent of OIDC: no long-lived AWS keys stored in Jenkins. App secrets live in AWS Secrets Manager or SSM. Jenkins authenticates to GitHub as a GitHub App installed only on this repo, and reports builds as check runs. The App's private key and the webhook secret are the only credentials Jenkins stores. JCasC reads them from git-ignored files locally, and from Secrets Manager or SSM on EC2. Never use `echo` on credentials. In Pipeline steps, always use `withCredentials`. The GitHub plugins use the App credential directly for branch indexing and webhook validation.
-- **Cost:** stop the Jenkins EC2 instance when idle. The pipeline must also run against a local Jenkins in Docker for development.
+- **CD after merge to `main` (spec 003):** `ci/scripts/deploy.sh`, run by the founder, ships the `main` images to the EC2 instance, runs `docker compose up` there (Alembic migrations run on API start-up), and smoke-tests the live URL. `terraform apply` is separate and always needs explicit confirmation (§12).
+- **Credentials:** the EC2 instance has an IAM instance role: no long-lived AWS keys on the box or in Jenkins. App secrets (`ANTHROPIC_API_KEY`, the JWT signing key, the database password) live in SSM Parameter Store as SecureStrings and are read at deploy time. Jenkins authenticates to GitHub as a GitHub App installed only on this repo, and reports builds as check runs. The App's private key and the webhook secret are the only credentials Jenkins stores. JCasC reads them from git-ignored files. Never use `echo` on credentials. In Pipeline steps, always use `withCredentials`. The GitHub plugins use the App credential directly for branch indexing and webhook validation.
+- **Cost:** one small EC2 instance (about t3.medium) plus S3, under a billing alarm.
 - Environments are `local` (docker compose) and `prod`. Add `staging` only if time allows.
 
 ## 12. Security and cost guardrails
 
 - Never commit secrets, `.env` files or source documents. Keep `.env.example` up to date.
-- Least-privilege IAM: the worker may only call Bedrock `InvokeModel` on the models it uses and access its S3 bucket.
+- Least-privilege IAM: the EC2 instance role may only access its own S3 bucket and read its own SSM parameters.
+- The Anthropic API key has a monthly spend limit set in the Anthropic Console, and is never logged, echoed or put in Linear.
 - Log the model, tokens and duration for every LLM call. Never log full prompts that contain document text.
 - Don't run large re-extractions or provision paid AWS resources without saying so first and estimating the cost.
 - Infrastructure changes (`terraform apply`, deploys, deleting AWS resources) need explicit confirmation each time.

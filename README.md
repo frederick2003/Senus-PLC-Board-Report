@@ -98,5 +98,5 @@ To read from another backend, set `API_BASE_URL` first (`API_BASE_URL=http://127
 ## Project docs
 
 - [`CLAUDE.md`](CLAUDE.md): architecture, principles and workflow. Also `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
-- [`specs/`](specs/): requirements, design and tasks for each feature.
+- [`specs/`](specs/): requirements, design and tasks for each feature (one `spec.md` from spec 003 on).
 - [`docs/ai-workflow.md`](docs/ai-workflow.md): how AI tools were used to build this.
