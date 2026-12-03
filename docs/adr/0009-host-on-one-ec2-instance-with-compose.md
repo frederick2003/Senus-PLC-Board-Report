@@ -60,7 +60,7 @@ We will run prod on **one EC2 instance** that runs the same docker compose stack
   - At deploy time they are written to a root-only (`0600`) env file on the instance, read by compose. Nothing secret is in the repo, in Terraform variables or in images.
 - **Data:**
   - Postgres 16 + pgvector runs as a container on a named volume.
-  - A host `systemd` timer runs a nightly `pg_dump` to the S3 bucket (`backups/`, expiring after 14 days).
+  - A host `systemd` timer runs a nightly `pg_dump` to the S3 bucket (`backups/nightly/`, expiring after 14 days). Pre-deploy dumps under `backups/pre-deploy/` **never expire**, so a release's rollback point lasts as long as the release is deployed. They are small, and the founder deletes old ones by hand.
   - The same bucket holds source documents under `documents/`.
   - The database can also be rebuilt by re-running extraction, at the cost of API spend.
 - **Instance role permissions (least privilege, CLAUDE.md §12):**
