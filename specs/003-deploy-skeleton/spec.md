@@ -55,12 +55,16 @@ Each AC names how it's verified. Evidence goes in [Verification](#verification) 
 - **AC-11:** `deploy.sh --rollback <sha>` never builds. It redeploys the existing images for `<sha>`, and fails before changing anything if either image is missing. *Verify:* a rollback to a real previous SHA, then one to a made-up SHA.
 - **AC-12:** **Restore points follow the schema, not the SHA** (Design §4).
   - Before any start that will run a migration (the database's `alembic_version` differs from the image's `alembic heads`), the instance writes a new, uniquely named dump, `backups/pre-deploy/<utc-timestamp>-<db-revision>.dump`. Every attempt gets its own dump, and none is ever overwritten.
-  - `deploy.sh --rollback <sha> --restore` restores the **newest dump taken at that SHA's schema revision** into a freshly recreated database, then starts that SHA's images. It fails before changing anything if no such dump exists.
+  - Writers (`api`, `web`) are stopped **before** the dump, so no write can land between the dump and the migration.
+  - `deploy.sh --rollback <sha> --restore` **always** restores the newest dump taken at that SHA's schema revision into a freshly recreated database, then starts that SHA's images. That holds even when the revisions already match. It fails before changing anything if no such dump exists. Without `--restore`, a rollback across a migration stops before any change.
+  - A rollback uses **that SHA's own release files** (compose files, Caddyfile, scripts), stored once at release time, never the current checkout's.
   - *Verify:* a drill on the first real migrating release, spec 004's data-model migration (004 G1):
     1. Release it.
     2. Roll back with `--restore` and confirm the previous image is healthy and the new tables are gone.
-    3. Release it again and confirm a second, distinct dump.
-    4. Roll back to the release before that, from a later non-migrating release, and confirm it picks the right dump.
+    3. Write a test row on the rolled-back release.
+    4. Release the migration again and confirm a second, distinct dump that contains the test row.
+    5. Roll back again and confirm the test row survives.
+    6. From a later non-migrating release, roll back across the migration and confirm it picks the right dump.
 - **AC-13:** A nightly `pg_dump` lands in `backups/nightly/`, and `ci/scripts/restore.sh <key>` restores one into the running stack. *Verify:* a timer-triggered dump listed in S3, plus one restore drill.
 
 **Docs**
@@ -90,10 +94,7 @@ Each AC names how it's verified. Evidence goes in [Verification](#verification) 
 
 - **The default VPC and a public subnet.** One instance with a public EIP gains nothing from a custom VPC at this scale. A custom VPC is a post-submission item.
 - **Terraform never holds secret values.** It creates no SSM parameters with values. The founder puts them with `aws ssm put-parameter --type SecureString` (runbook), so the state file stays secret-free (AC-10).
-- **Release files go through S3.** `deploy.sh` uploads the compose files, the Caddyfile and `remote-apply.sh` to `s3://<bucket>/releases/<sha>/`, and the instance downloads them. This adds a **read-only `releases/` prefix** to the role's S3 permissions listed in ADR-0009. It's a narrower addition, recorded here rather than in a new ADR.
-- **Restore points are keyed by schema revision and timestamp, not `<sha>.dump`.** ADR-0009 named `backups/pre-deploy/<sha>.dump` with a conditional put. CodeRabbit's review of this spec showed that key breaks in four cases: re-releasing after a rollback, failed starts, rollbacks across non-migrating releases, and leftover tables. The guarantees ADR-0009 cares about still hold: write-once, never expiring, and the state before each migration (Design §4).
-
-*Founder: these two points refine ADR-0009's mechanism without changing its decision. Say if you'd rather record them in a superseding ADR.*
+- **Release files go through S3**, and **restore points are keyed by schema revision and timestamp**. Both change details of ADR-0009 (the instance role's S3 prefixes, and the `<sha>.dump` key with a conditional put). They are recorded in **ADR-0011**, which supersedes ADR-0009 in part, per ADR-0001 and ADR-0008. ADR-0011 is Proposed in this PR.
 
 ## Design
 
@@ -134,7 +135,7 @@ docs/runbooks/deploy.md
 | `aws_eip` | attached to the instance |
 | `aws_security_group` | inbound 80 and 443 from `0.0.0.0/0` and `::/0`; outbound all |
 | `aws_iam_role` + instance profile | see §3 |
-| `aws_s3_bucket` | `senus-board-report-<account-id>`. Public-access block on, SSE-S3 (AES256). Lifecycle: `backups/nightly/` expires after 14 days; `releases/` after 30 days |
+| `aws_s3_bucket` | `senus-board-report-<account-id>`. Public-access block on, SSE-S3 (AES256). Lifecycle: `backups/nightly/` expires after 14 days; `backups/pre-deploy/` and `releases/` never expire |
 | `aws_ecr_repository` × 2 | `senus-api` and `senus-web`, `IMMUTABLE` tags, scan on push. Lifecycle: keep the last 20 images |
 | `aws_cloudwatch_metric_alarm` (us-east-1) + `aws_sns_topic` + email subscription | `EstimatedCharges` above the threshold for 6 hours |
 
@@ -166,18 +167,28 @@ sequenceDiagram
   F->>D: deploy.sh   (or --rollback <sha> [--restore])
   D->>D: guards: clean tree, HEAD == origin/main (release only)
   D->>E: tags present? release: build+push if absent · rollback: fail if absent
-  D->>S: upload releases/<sha>/ (compose files, Caddyfile, remote-apply.sh, backup.sh, restore.sh)
+  alt release
+    D->>S: upload releases/<sha>/ from this checkout, only if absent (never overwritten)
+  else rollback
+    D->>S: releases/<sha>/ must exist, or stop before any change
+  end
   D->>I: send-command: remote-apply.sh <sha> [--restore]
   I->>S: fetch releases/<sha>/ and SSM params → /opt/senus/.env (0600)
   I->>E: docker compose pull <sha>
-  I->>I: db_rev = SELECT version_num FROM alembic_version
+  I->>I: docker compose up -d --wait db   (first deploy: creates it)
+  I->>I: db_rev = SELECT version_num FROM alembic_version  (no table → "empty")
   I->>I: img_rev = alembic heads inside the <sha> api image (no DB needed)
   I->>I: write release.json {attempting: <sha>, from_rev: db_rev} before any change
-  alt img_rev is ahead of db_rev (a migration will run)
-    I->>S: backup.sh pre-deploy: dump to a local file, then upload to a new unique key
-  else img_rev is behind db_rev (rollback)
-    I->>I: no --restore → stop, nothing changed · with --restore → find the newest dump tagged img_rev, or stop
+  alt --restore given (explicit, whatever the revisions)
+    I->>I: find the newest dump tagged img_rev, or stop
     I->>I: stop api and web; DROP and CREATE the database; pg_restore the dump
+  else db_rev is "empty" (first deploy)
+    I->>I: nothing to protect: no dump
+  else img_rev is ahead of db_rev (a migration will run)
+    I->>I: stop api and web (the writers)
+    I->>S: backup.sh pre-deploy: dump to a local file, then upload to a new unique key
+  else img_rev is behind db_rev (rollback without --restore)
+    I->>I: stop: nothing changed (exit 7)
   end
   I->>I: docker compose up -d --wait (api migrates on start)
   I->>I: release.json {deployed: <sha>, rev: img_rev}; install/refresh backup timer
@@ -189,7 +200,9 @@ sequenceDiagram
 - **Restore points:** `backups/pre-deploy/<utc-timestamp>-<db-revision>.dump`. Each also carries object metadata (`alembic-revision`, `from-sha`, `to-sha`). A unique key per attempt means a re-release after a rollback gets a fresh dump that includes data written in between. Nothing is ever overwritten, so no conditional put is needed. The dump is written to a local file and uploaded only after `pg_dump` exits 0, so a partial dump never becomes a restore point.
 - **Choosing a restore point:** the newest dump whose `alembic-revision` equals the target SHA's head. This holds across any number of non-migrating releases in between (for example, rolling back from C to A when only B migrated).
 - **Restoring into a clean database:** `DROP DATABASE` and `CREATE DATABASE`, then `pg_restore` into the empty database. Tables created by the newer migration can't survive the rollback, so re-releasing it later works. The dump includes `CREATE EXTENSION vector`.
-- `remote-apply.sh` is idempotent: re-running a SHA whose revision matches the database neither dumps nor restores.
+- `remote-apply.sh` is idempotent: re-running a SHA whose revision matches the database neither dumps nor restores, unless `--restore` is given.
+- **Release files are immutable per SHA.** `releases/<sha>/` is written once, from a checkout at that SHA, during its release. A rollback reads that SHA's own files, so older images never start with newer configuration. `releases/` therefore has **no expiry** (Design §2's lifecycle is corrected).
+- **Writers are stopped for a migrating start.** `api` and `web` are stopped before the dump and stay stopped until the new release starts, so the restore point really is the state before the migration. The cost is a short outage (the dump takes seconds at this data size), which is acceptable for manual deploys.
 - `SITE_ADDRESS` comes from the Terraform output (`<ip-with-dashes>.sslip.io`). Caddy's `caddy_data` volume persists certificates across deploys, avoiding Let's Encrypt rate limits.
 
 ### 5. Errors

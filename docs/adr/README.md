@@ -25,3 +25,4 @@ Significant architectural decisions are recorded here, one per file, in Michael 
 | [0008](0008-allow-an-adr-to-be-superseded-in-part.md) | Allow an ADR to be superseded in part | Accepted | SEN-41 |
 | [0009](0009-host-on-one-ec2-instance-with-compose.md) | Host prod on one EC2 instance running the compose stack; Jenkins stays local | Accepted | SEN-46 |
 | [0010](0010-llm-provider-anthropic-api.md) | Call Claude through the Anthropic API | Accepted | SEN-47 |
+| [0011](0011-restore-points-by-schema-revision-and-immutable-release-files.md) | Key restore points by schema revision, and keep release files immutable per SHA | Proposed | SEN-46 |

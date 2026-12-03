@@ -55,11 +55,12 @@ The decisions this builds on:
 - **AC-6:** **Code**, not the model, turns `value_as_printed` and `scale_as_printed` into an exact `Decimal` amount in EUR. Brackets and a leading minus are negative; thousands separators are removed; scale is applied by multiplying with `Decimal`. A string it can't parse becomes a `value_unparseable` finding and no fact. *Verify:* table-driven unit tests covering `(1,234)`, `1.2m`, `€836,991`, `836,991`, `-`, `nil` and `€0.8m`.
 - **AC-7:** **The provenance check.** A figure is loaded as a fact only if **all four** of these hold (text compared whitespace- and case-normalised):
   1. its `snippet` occurs on its `page`;
-  2. `value_as_printed` occurs within the snippet;
+  2. `value_as_printed` equals a **complete numeric token** in the snippet, including its brackets or sign, so `(100)` can never be loaded as `100`;
   3. `label_as_printed` occurs within the snippet, so the number is tied to its row;
-  4. `period_as_printed` occurs on the page **and** maps to the figure's `period` through a deterministic table in code (period-end dates and phrases → `FY2025`, `H1 FY2026`, `FY2026`), so the number is tied to its column.
+  4. **The line item is decided in code, not by the model.** `label_as_printed` (normalised) must appear in the reviewed **label table** (`app/domain/line_item_labels.yaml`: printed labels → `line_item`), and map to the `line_item` the model proposed. An unknown label, or one mapped elsewhere (`assets` proposed as `revenue`), fails. The founder extends the table by reviewing `label_unmapped` findings; each addition is a reviewed commit;
+  5. `period_as_printed` occurs on the page **and** maps to the figure's `period` through a deterministic table in code (period-end dates and phrases → `FY2025`, `H1 FY2026`, `FY2026`).
 
-  The mapping from `label_as_printed` to `line_item` is the model's judgement, so it stays reviewable: each fact keeps its printed label, and the eval (AC-14) measures how often the mapping is right. A figure that fails any check becomes a `provenance_unverified` finding, keeping the candidate and the failed check in its details, and no fact is created. *Verify:* unit tests per check: a match; wrong page; invented snippet; value not in snippet; label not in snippet (the "`assets 100` reported as revenue" case); period text missing; period text mapping to a different period.
+  **Known limit (stated, not hidden):** flattened PDF text doesn't reliably keep table columns, so code can't prove that a period heading belongs to the value's *column*. A value read from the wrong column is caught indirectly: the accounting checks (AC-8) fail for the period, and the cross-document checks (AC-9) compare each year's figures with the next year's printed comparatives. The eval (AC-14) measures how often it happens. `docs/assumptions.md` records this. A figure that fails any check becomes a finding (`provenance_unverified`, or `label_unmapped` for check 4), keeping the candidate and the failed check in its details, and no fact is created. *Verify:* unit tests per check: a match; wrong page; invented snippet; value only a substring (`(100)` vs `100`); label not in snippet; `assets` proposed as `revenue`; unknown label; period text missing; period text mapping to a different period.
 
 **Validate**
 
@@ -70,7 +71,7 @@ The decisions this builds on:
   - cash-flow closing cash = balance-sheet cash.
 
   Checks that pass are recorded as `passed` too, so the UI can show what was checked. *Verify:* unit tests per check with golden fixtures, plus the findings list for the real corpus in `docs/validation.md`.
-- **AC-9:** **Cross-document checks and precedence.** Facts from different documents with the same `(line_item, period, entity, basis)` are compared within the sum of both facts' rounding uncertainty (as in AC-8). Facts with `line_item = other` are **never compared, never preferred, and never used by metrics**. They're kept, with their printed label, as provenance for review, and reported in the eval as unmapped. A disagreement is a `cross_document_conflict` finding naming both facts (rule 4). Exactly one fact per key is marked `is_preferred`, by rules 2 and 3: final over superseded; audited over unaudited; primary statements over summary figures; then the most precise unit. *Verify:* unit tests per rule; on the corpus, the H1 press release is checked against itself, the FY2026 prelim against the FY2026 annual report, and the FY2025 figures against the Information Document and the prelim comparatives.
+- **AC-9:** **Cross-document checks and precedence.** Distinct facts with the same `(line_item, period, entity, basis)`, **whether from different documents or the same one** (e.g. a press release's highlights against its own tables), are compared within the sum of both facts' rounding uncertainty (as in AC-8). Facts with `line_item = other` are **never compared, never preferred, and never used by metrics**. They're kept, with their printed label, as provenance for review, and reported in the eval as unmapped. A disagreement is a `cross_document_conflict` finding naming both facts (rule 4). Exactly one fact per key is marked `is_preferred`, by rules 2 and 3: final over superseded; audited over unaudited; primary statements over summary figures; then the most precise unit. *Verify:* unit tests per rule; on the corpus, the H1 press release is checked against itself, the FY2026 prelim against the FY2026 annual report, and the FY2025 figures against the Information Document and the prelim comparatives.
 
 **Load and runs**
 
@@ -224,7 +225,7 @@ Groups are Linear issues (`[S3] 004 G<k>`). Order: G1 → G2 → G3 → G4 → G
 
 ### G3: Classify, extract, normalise (AC-4 to AC-7): target Wed 9 Dec
 
-- [ ] T7 Line-item list, period-phrase table, page selection (including continuation pages), prompts and schemas. *Test:* schema shape; page-selection unit tests (a statement continuing without a heading, the fallback); period-mapping table tests.
+- [ ] T7 Line-item list, the reviewed label table (seeded from the text-layer statements' row labels), period-phrase table, page selection (including continuation pages), prompts and schemas. *Test:* schema shape; page-selection unit tests (a statement continuing without a heading, the fallback); period-mapping table tests.
 - [ ] T8 `normalise.py` (value parsing) and the provenance check. *Test:* AC-6 and AC-7 tables.
 - [ ] T9 Classify (catalogue path, plus the LLM path for uploads) and the extract stage. *Test:* integration with recorded fake outputs.
 
