@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | Accepted (3 Dec 2026) |
+| **Status** | Superseded in part by [ADR-0011](0011-restore-points-by-schema-revision-and-immutable-release-files.md) |
 | **Date** | 3 Dec 2026 |
 | **Deciders** | Founder (with Claude Code drafting) |
 | **Linear** | SEN-46 |

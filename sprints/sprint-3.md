@@ -4,7 +4,7 @@
 | --- | --- |
 | **Dates** | Mon 7 – Sun 13 Dec 2026 |
 | **Goal** | The current app is live on an HTTPS URL by **Tue 8 Dec** (spec 003). By **Fri 11 Dec**, all 18 catalogued documents are extracted into Postgres, with full provenance and stored validation findings, and accuracy is reported against the eval set (spec 004). Spec 005 is approved. |
-| **Status** | **Proposed** 3 Dec 2026 at the re-plan (SEN-45). The founder confirms at the Sprint 2 close |
+| **Status** | **Proposed** 3 Dec 2026 at the re-plan (SEN-45). The founder confirms at the Sprint 2 close. Specs 003 and 004 Approved 3 Dec; task issues SEN-48 to SEN-56 created |
 | **Linear** | Team document "Sprint 3: Skeleton live, extraction end to end"; issues prefixed `[S3]` |
 
 The 21 Dec deadline leaves two build sprints (CLAUDE.md §8). This one carries the riskiest work: the deploy, the scanned PDFs, and the accuracy of extraction. It goes first so problems surface with a week to spare.
@@ -22,12 +22,12 @@ If one is missing on Monday, it is the first job.
 
 | ID | Item | Type | Linear | Status |
 | --- | --- | --- | --- | --- |
-| 003 | Deploy skeleton: Terraform (EC2, S3, SSM, role, billing alarm), Caddy TLS, `deploy.sh`, smoke test, nightly `pg_dump`. **Live URL by Tue 8 Dec.** Every apply and deploy is confirmed with a cost estimate | Spec | Project 003 | Not started |
-| 004 G1 | Data model v1 (documents, periods, facts with provenance, validations, extraction runs), Alembic migration, ERD | Spec | Project 004 | Not started |
-| 004 G2 | `ingest` (hash, S3, register against `data-catalog.yaml`) and `parse` (text layer and page map; Claude vision for the 4 scans; format from the bytes) | Spec | Project 004 | Not started |
-| 004 G3 | `classify` and `extract`: schema-constrained Anthropic API calls into Pydantic models, versioned prompts, token and cost log, in-process runner with CLI and upload trigger | Spec | Project 004 | Not started |
-| 004 G4 | `validate` and `load`: balance sheet, subtotals, cash tie-out, cross-document and precedence checks; findings stored; upsert with provenance | Spec | Project 004 | Not started |
-| 004 G5 | Eval set in `AI/evals/` (hand-checked figures per key document), full run on the corpus (cost estimate first), accuracy in the PR and `docs/validation.md` | Spec | Project 004 | Not started |
+| 003 | Deploy skeleton: Terraform (EC2, S3, SSM, role, billing alarm), Caddy TLS, `deploy.sh`, smoke test, nightly `pg_dump`. **Live URL by Tue 8 Dec.** Every apply and deploy is confirmed with a cost estimate | Spec | SEN-48 (G1), SEN-49 (G2), SEN-50 (G3), SEN-51 (G4) | Not started |
+| 004 G1 | Data model v1 (documents, periods, facts with provenance, validations, extraction runs), Alembic migration, ERD | Spec | SEN-52 | Not started |
+| 004 G2 | `ingest` (hash, S3, register against `data-catalog.yaml`) and `parse` (text layer and page map; Claude vision for the 4 scans; format from the bytes) | Spec | SEN-53 | Not started |
+| 004 G3 | `classify` and `extract`: schema-constrained Anthropic API calls into Pydantic models, versioned prompts, token and cost log, in-process runner with CLI and upload trigger | Spec | SEN-54 | Not started |
+| 004 G4 | `validate` and `load`: balance sheet, subtotals, cash tie-out, cross-document and precedence checks; findings stored; upsert with provenance | Spec | SEN-55 | Not started |
+| 004 G5 | Eval set in `AI/evals/` (hand-checked figures per key document), full run on the corpus (cost estimate first), accuracy in the PR and `docs/validation.md` | Spec | SEN-56 | Not started |
 | 005 | Board Report spec (metrics, API, auth, dashboard): `spec.md` **approved** by Sun 13 Dec | Spec | Project 005 (to create) | Not started |
 
 ## Stretch
