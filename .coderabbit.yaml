@@ -44,8 +44,8 @@ reviews:
         - Never commit secrets, `.env` files or source documents (PDF/DOCX). Keep `.env.example`
           in step with any new setting.
         - A PR should name the spec and the acceptance criteria (`AC-n`) it covers. If the code
-          departs from `specs/NNN-*/design.md`, the spec must change in the same PR; flag silent
-          drift.
+          departs from the spec's design (`specs/NNN-*/spec.md` from spec 003 on, `design.md`
+          for 001 and 002), the spec must change in the same PR; flag silent drift.
 
     - path: "backend/src/app/api/**"
       instructions: |
@@ -66,8 +66,8 @@ reviews:
           `run_in_threadpool`).
         - No `dict[str, Any]` between layers; use a schema, dataclass or `TypedDict`. Request and
           response schemas are separate Pydantic models; ORM classes never leave the service.
-        - Config only through `Settings` (`core/config.py`); flag `os.getenv`. Bedrock model IDs,
-          regions and inference profiles live in `Settings`, never as literals in code.
+        - Config only through `Settings` (`core/config.py`); flag `os.getenv`. Claude model IDs
+          and the Anthropic API key live in `Settings`, never as literals in code (ADR-0010).
         - structlog with consistent keys; no `print`. Never log secrets, tokens, or prompts that
           contain document text.
         - List endpoints are paginated with a capped `limit`; flag unbounded queries.
@@ -111,11 +111,11 @@ reviews:
         - Every model change has a reviewed Alembic revision with a working `downgrade()`.
         - Flag edits to an already-merged revision; corrections go in a new revision.
         - Amount columns are `NUMERIC` or integer cents, never floating point.
-        - A schema change should come with an updated ERD in the spec's `design.md`.
+        - A schema change should come with an updated ERD in the spec (`spec.md` or `design.md`).
 
     - path: "backend/tests/**"
       instructions: |
-        - Tests never call Bedrock or any real LLM; they use the fake `LLMClient`.
+        - Tests never call the Anthropic API or any real LLM; they use the fake `LLMClient`.
         - Repository and pipeline tests run against real Postgres via testcontainers and carry
           the `integration` marker. Don't suggest replacing them with mocks.
         - Override dependencies (`app.dependency_overrides`) instead of patching internals.
@@ -150,15 +150,16 @@ reviews:
         - Stage logic lives in versioned `ci/scripts/*.sh` that also run locally; keep Groovy
           thin.
         - Credentials only via `withCredentials`; never `echo` a credential or `set -x` around
-          one. No long-lived AWS keys in Jenkins (the EC2 instance role is used).
+          one. No long-lived AWS keys in Jenkins or on the EC2 host (the instance role is used).
         - Scripts start with `set -euo pipefail` and resolve the repo root from their own path.
 
     - path: "infra/**"
       instructions: |
-        - Least-privilege IAM: the worker may only `bedrock:InvokeModel` on the models it uses and
-          reach its own S3 bucket. Flag wildcards in actions or resources.
+        - Least-privilege IAM: the EC2 instance role may only reach its own S3 bucket and read
+          its own SSM parameters. Flag wildcards in actions or resources.
         - Flag any new paid resource and anything public by default (S3 ACLs, security groups
-          open to 0.0.0.0/0 beyond the load balancer).
+          open to 0.0.0.0/0 on any port other than 80 and 443; SSH only from an allow-listed
+          IP or via SSM Session Manager).
         - Secrets come from Secrets Manager or SSM, never from variables committed to the repo.
 
     - path: "docs/adr/**"
@@ -177,6 +178,8 @@ reviews:
       instructions: |
         Acceptance criteria must be observable and say how they are verified (a named test, a
         CI step or a repeatable manual check). Flag vague criteria such as "works well".
+        From spec 003 on, a spec is one `spec.md` with Requirements, Design and Tasks sections
+        (CLAUDE.md §7); specs 001 and 002 keep three files.
 
 chat:
   auto_reply: true

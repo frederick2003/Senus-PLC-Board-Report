@@ -4,50 +4,67 @@
 | --- | --- |
 | **Dates** | Mon 30 Nov – Sun 6 Dec 2026 |
 | **Goal** | Spec 002 ships: the `Jenkins` check is required, documented and signed off. The corpus is catalogued, and the decisions that block ingestion are recorded. Spec 004 (ingestion and parsing) is approved, so its tasks can start. |
-| **Status** | **Confirmed** 1 Dec 2026 by the founder, as proposed (SEN-43). Proposed at the Sprint 1 close |
+| **Status** | **Confirmed** 1 Dec 2026 by the founder, as proposed (SEN-43). **Re-scoped 3 Dec** for the 21 Dec deadline (SEN-45, see Re-plan) |
 | **Linear** | Team document "Sprint 2: Ship CI, catalogue the corpus, plan ingestion"; issues prefixed `[S2]` |
 
 Sprint 1's retro says to put corpus and decision work **before** a spec's tasks, because the ADRs and chores lost to spec 002 two sprints running. So C-1, ADR-0005 and ADR-0006 lead this sprint. Spec 002 needs only T10 and T11 now; T9 is in review. Spec 004 is committed only as far as an approved spec.
 
 **Sizing.** Sprint 1 finished about 8 spec tasks and 4 ADRs in four working days, and nothing outside its spec. This sprint commits 3 spec tasks, 2 ADRs, 3 small chores, 1 founder step and one spec taken to Approved. That is about the same volume, spread across the work that slipped.
 
+## Re-plan (3 Dec)
+
+**The founder set a deadline: Mon 21 Dec 2026** is the earliest day the project could be asked for, so everything must be submittable by Sun 20 Dec (SEN-45). The old Sprints 3–8 are compressed into Sprints 3 and 4 (CLAUDE.md §8). The goal stays a production-quality demo, so the trade-offs fall on infrastructure ambition and process, not on provenance, validation or tests.
+
+Founder decisions, recorded as short ADRs this sprint:
+
+- **Hosting:** one EC2 instance running the compose stack behind Caddy (TLS), with S3 for documents and backups. No ECS, RDS or ALB. Jenkins stays local; its move to EC2 is post-submission (ADR-0009, superseding ADR-0002 in part).
+- **LLM provider:** the Anthropic API, not Bedrock, for extraction, vision OCR, commentary and Q&A (ADR-0010). The embedding model (ADR-0006) is decided when spec 006 starts.
+- **Auth:** app-managed JWT with a seeded CEO account (ADR-0004). **IaC:** Terraform (ADR-0003). **Jobs:** in-process runner (ADR-0005).
+- **Process:** lean specs, one `spec.md` per feature with one review stop, one Linear issue per task group (CLAUDE.md §7, `specs/README.md`).
+- **Order:** a walking skeleton is deployed early in Sprint 3. Q&A is the first thing cut if we slip (cut order in CLAUDE.md §8).
+
 ## Committed
 
-Carried over from Sprint 1 first, in the suggested order.
+Re-scoped 3 Dec. Order for the rest of the week: decisions first, because specs 003 and 004 depend on them.
 
 | ID | Item | Type | Linear | Status |
 | --- | --- | --- | --- | --- |
-| C-1 | Document catalogue `data-catalog.yaml` for all source files. **First:** it blocks spec 004 | Chore | SEN-20 | In review (catalogue written and verified against `data/`) |
-| ADR-0005 | Background jobs: SQS + worker vs in-process | ADR | SEN-24 | Not started (carried) |
-| ADR-0006 | Embedding model and vector store | ADR | SEN-25 | Not started (carried) |
-| 002 | Jenkins CI: T9 ruleset (in review, PR #35, applied 1 Dec), T10 runbook and docs (SEN-39), T11 sign-off (SEN-40); then Project 002 Completed | Spec | Project 002 (milestone `Sprint 2`) | T0–T8 done (9/12). T9 in review |
-| C-4 | Request Bedrock model access (Claude + embeddings) and set an AWS billing alarm. **Founder step, scheduled for Wed 2 Dec** (open since Sprint 0) | Chore | SEN-28 | Not started (carried) |
-| C-2 | Docs skeletons (`assumptions`, `validation`, `metrics`) | Chore | SEN-21 | Partly done (carried) |
-| C-5 | Gitignore the local `.claude/` folder (from the T8 audit) | Chore | SEN-42 | Not started (carried) |
-| 004 | Ingestion and parsing: `requirements.md` → `design.md` → `tasks.md`, **approved**. The Linear Project is created when the requirements draft starts | Spec | Project 004 (to create) | Not started (was Sprint 1 stretch) |
+| C-1 | Document catalogue `data-catalog.yaml` for all source files | Chore | SEN-20 | **Done** (PR #38) |
+| RP | Re-plan to the 21 Dec deadline: CLAUDE.md, specs README, sprint files, CodeRabbit config, Linear | Chore | SEN-45 | In review |
+| C-4 | **Changed 3 Dec:** create an Anthropic API key with a monthly spend limit, make a smoke call, and set an AWS billing alarm. Founder step, **by Fri 4 Dec** | Chore | SEN-28 | Not started |
+| ADRs | Short ADRs in one PR: ADR-0003 Terraform (SEN-22), ADR-0004 app-managed JWT (SEN-23), ADR-0005 in-process runner (SEN-24), ADR-0009 EC2 + compose with Jenkins local (SEN-46), ADR-0010 Anthropic API (SEN-47) | ADR | SEN-22, 23, 24, 46, 47 | Not started |
+| 002 | Jenkins CI: T10 trimmed to the runbook and README CI section (SEN-39), T11 sign-off (SEN-40); then Project 002 Completed | Spec | Project 002 | T0–T9 done (10/12) |
+| 003 | Deploy skeleton: `spec.md` **approved** | Spec | Project 003 (new) | Not started |
+| 004 | Extraction pipeline (ingestion, parsing and extraction merged): `spec.md` **approved** | Spec | Project 004 (new) | Not started |
+| B-1 | Flaky `app/error.test.tsx` under host load | Bug | SEN-44 | Not started |
+| C-2 | Docs skeletons (`assumptions`, `validation`, `metrics`) | Chore | SEN-21 | Partly done |
+| C-5 | Gitignore the local `.claude/` folder | Chore | SEN-42 | Not started |
+
+**Moved:** ADR-0006 (SEN-25) → Sprint 4 with spec 006, since only Q&A needs embeddings. The old stretch items ADR-0003 and ADR-0004 are now committed; "004 T1" is replaced by the item below.
 
 ## Stretch
 
 | ID | Item | Notes |
 | --- | --- | --- |
-| 004 T1 | The first spec 004 task, once the spec is approved | Only if everything above is done |
-| ADR-0003 | IaC tool: Terraform vs CDK (SEN-22) | Blocks spec 003 (AWS foundation) |
-| ADR-0004 | Auth: Cognito vs app-managed JWT (SEN-23) | Needed by the Board Report UI sprint |
+| 003 G1 | Terraform for the EC2 host, once spec 003 is approved and its cost estimate confirmed | A head start on Sprint 3's live URL |
 
 ## Roadmap
 
-**Decided 1 Dec (founder): the roadmap shifts one more sprint.** CLAUDE.md §8 had Sprint 2 as ingestion and parsing implemented, plus the AWS foundation, but this sprint only gets ingestion to an approved spec. Ingestion and parsing (and the AWS foundation) move to Sprint 3, every later sprint moves a week, and submission is now Sprint 8, the week of 11 Jan 2027. The brief gives no deadline. CLAUDE.md §8 is updated.
+**Decided 1 Dec (founder):** the roadmap shifted one sprint, with submission in the week of 11 Jan 2027.
+
+**Superseded 3 Dec (founder, SEN-45):** the deadline is now Mon 21 Dec 2026. Sprint 3 (7–13 Dec) gets the skeleton live and the extraction pipeline end to end. Sprint 4 (14–20 Dec) builds the Board Report, the AI layer and the submission material. CLAUDE.md §8 is updated.
 
 ## Out of scope this sprint
 
-Extraction, metrics, auth implementation, any AWS resources or deploys, except the billing alarm in C-4.
+Pipeline, metrics and auth implementation. AWS resources other than the billing alarm, unless the stretch item is confirmed with a cost estimate.
 
 ## Risks
 
 | Risk | Mitigation |
 | --- | --- |
 | **The `Jenkins` check is now required (T9).** With Jenkins down, nothing merges | Start the stack before merging. The founder-only CI bypass (CLAUDE.md §9, ADR-0007) covers a Jenkins that can't start. T10's runbook documents both |
-| Bedrock model access is still not requested (since Sprint 0). It blocks Sprint 3's extraction | C-4 is scheduled for a specific day (Wed 2 Dec) |
+| An LLM key is needed before extraction starts on Mon 7 Dec (was Bedrock access, open since Sprint 0) | C-4 changed on 3 Dec to an Anthropic API key with a spend limit, due Fri 4 Dec |
+| 18 days for work the old plan gave six sprints | Lean specs, a fixed cut order (CLAUDE.md §8), a skeleton deployed early, Mon 21 Dec kept as buffer |
 | Spec 004 depends on the corpus catalogue | C-1 goes first |
 | The ADRs and chores lose to spec work again (Sprint 0 and Sprint 1 retros) | They are ordered first, and the mid-sprint check on **Thu 3 Dec** is held this time |
 | The required check's context is only the name `Jenkins`. Any app that can post a check or status could satisfy it | The founder chose on 1 Dec to pin it to the GitHub App, and to add deletion, force-push and PR-only rules, on PR #35 |
@@ -63,8 +80,8 @@ Extraction, metrics, auth implementation, any AWS resources or deploys, except t
   - the "FINAL-APPROVED" results notice is the superseded one.
 
   CLAUDE.md §3 corrected.
-- **Wed 2 Dec:**
-- **Thu 3 Dec:** (mid-sprint check)
+- **Wed 2 Dec:** no session logged; C-4 (scheduled today) not done.
+- **Thu 3 Dec:** (mid-sprint check) **Re-plan (SEN-45):** the founder set a 21 Dec deadline. The roadmap is compressed to Sprint 4, hosting becomes one EC2 instance, the LLM provider the Anthropic API, specs become lean, and this sprint is re-scoped. Sprints 3 and 4 proposed.
 - **Fri 4 Dec:**
 - **Sat 5 Dec:**
 - **Sun 6 Dec:**

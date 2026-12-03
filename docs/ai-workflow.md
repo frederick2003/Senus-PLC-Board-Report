@@ -234,3 +234,18 @@ How AI tools were used to build this project: what each was asked, what was kept
   - The file named `FINAL-APPROVED` is the superseded notice. A rule that trusts file names would pick the stale one.
 - **Changed:** CLAUDE.md §3, in the same PR, because the facts it stated were wrong.
 - **Slip, caught before committing:** the first draft said ingestion already "refuses" mismatched hashes, and marked the leadership release as having no figures. Both were checked against the text and corrected.
+
+### 3 Dec 2026: Re-plan to the 21 Dec deadline (SEN-45)
+
+- **Asked:** the founder set a deadline (Mon 21 Dec, the earliest date submission could be requested) and asked to re-plan the sprints for a production-quality demo, accepting trade-offs.
+- **Agents:** Claude Code alone, in plan mode first: it read the sprint files, specs README, the Linear context document and open issues, then asked the founder four questions before writing the plan.
+- **Human decisions (founder):**
+  - **Hosting:** one EC2 instance running the compose stack, not ECS Fargate + RDS. Jenkins stays local.
+  - **Process:** lean specs (one `spec.md`, one review stop, one issue per task group).
+  - **Auth:** app-managed JWT with a seeded CEO account. The founder did **not** accept the other offered cuts (batch-only extraction, Q&A without embeddings, a read-only findings view instead of review), but agreed to deploy a skeleton early and to cut Q&A first if we slip.
+  - **LLM provider:** the Anthropic API instead of Bedrock. Claude first proposed a timebox (try Bedrock, switch by Fri 4 Dec). The founder chose to switch outright.
+- **Kept:**
+  - Roadmap compressed into Sprints 3 and 4, with Mon 21 Dec kept as buffer, a fixed cut order, and the "never cut" list (provenance, validation, golden-tested metrics, live deploy).
+  - CLAUDE.md §1, §4, §5, §7, §8, §11 and §12, `specs/README.md`, `.coderabbit.yaml` and `.env.example` updated in one PR. Sprints 3 and 4 proposed.
+  - Linear: SEN-28 rescoped to an API key, ADRs SEN-22/23/24 marked with the founder's choices, ADR-0006 moved to Sprint 4, new issues for ADR-0009 (SEN-46) and ADR-0010 (SEN-47), Projects 003 and 004 created.
+- **Rejected or changed:** the first draft of the plan kept Bedrock with a fallback. The decision records (ADR-0003/4/5/9/10) are left for their own PR, since an Accepted ADR should be reviewed on its own.
