@@ -38,9 +38,9 @@ Deliverables are a deployed URL on AWS, a public GitHub repo, a README (architec
             ┌──────────────── one EC2 instance, docker compose ─────────────────┐
             │  ┌──────────────┐          ┌─────────────────────┐                │
   CEO ─────►│  │ Caddy (TLS)  │────────► │ Next.js app (web)   │                │
-   HTTPS    │  └──────┬───────┘          └──────────┬──────────┘                │
-            │         │ /api                        │ OpenAPI                   │
-            │         ▼                             ▼                           │
+   HTTPS    │  └──────────────┘          └──────────┬──────────┘                │
+            │   only public ports                   │ server-side, OpenAPI      │
+            │                                       ▼ (compose network only)    │
             │  ┌─────────────────────────────────────────────┐                 │
             │  │ FastAPI (api)  /reports /metrics /documents │                 │
             │  │                /findings /ask               │                 │
@@ -59,11 +59,11 @@ Deliverables are a deployed URL on AWS, a public GitHub repo, a README (architec
                               S3: raw source documents, nightly pg_dump backups
 ```
 
-- **Hosting (decided 3 Dec, SEN-45; ADR-0009 to record it):** a single EC2 instance runs the same compose stack as local development, plus Caddy for TLS, provisioned with Terraform (ADR-0003). This replaces the earlier target of ECS Fargate, RDS and an ALB. Postgres runs in a container with a nightly `pg_dump` to S3. Extraction runs in-process in the API container (ADR-0005), not in an SQS worker.
+- **Hosting (ADR-0009):** a single EC2 instance runs the same compose stack as local development, plus Caddy for TLS, provisioned with Terraform (ADR-0003). Only Caddy publishes ports; the browser reaches only Next.js, which calls FastAPI on the compose network (ADR-0004). This replaces the earlier target of ECS Fargate, RDS and an ALB. Postgres runs in a container with a nightly `pg_dump` to S3. Extraction runs in-process in the API container (ADR-0005), not in an SQS worker.
 - **Pipeline stages** (each a named, separately testable function in `backend/src/app/llm/` or `services/extraction/`): `ingest` (hash and store in S3, register the document) → `parse` (text, tables and page map from PDF/DOCX; Claude vision for scans) → `classify` (doc type, period, entity) → `extract` (schema-constrained Claude call returning Pydantic models) → `validate` (accounting identities and cross-document checks) → `load` (upsert facts with provenance) → `embed` (chunks into pgvector for RAG).
 - **Metrics layer:** a pure Python module, one function per metric, documented formulas, with golden-value tests against hand-checked figures.
 - **AI layer:** commentary generation and a Q&A assistant over pgvector retrieval plus structured facts, with citations.
-- Architectural decisions go in `docs/adr/NNNN-title.md`, following ADR-0001 and `docs/adr/README.md`: Nygard format, one decision per file, accepted ADRs never edited (supersede them instead). Cite an ADR by its ID rather than restating its reasoning. Decisions to record in Sprint 2 (the founder chose the direction on 3 Dec, SEN-45): IaC tool (ADR-0003, Terraform), auth (ADR-0004, app-managed JWT with a seeded CEO account), background jobs (ADR-0005, in-process runner), hosting and CD (ADR-0009, one EC2 instance; supersedes ADR-0002 in part), and LLM provider (ADR-0010, the Anthropic API). The embedding model (ADR-0006) is decided when spec 006 starts.
+- Architectural decisions go in `docs/adr/NNNN-title.md`, following ADR-0001 and `docs/adr/README.md`: Nygard format, one decision per file, accepted ADRs never edited (supersede them instead). Cite an ADR by its ID rather than restating its reasoning. Decided on 3 Dec (SEN-45): IaC (ADR-0003, Terraform), auth (ADR-0004, app-managed JWT), background jobs (ADR-0005, in-process runner), hosting and CD (ADR-0009, one EC2 instance; supersedes ADR-0002 in part), and LLM provider (ADR-0010, the Anthropic API). The embedding model (ADR-0006) is decided when spec 006 starts.
 
 ## 5. Tech stack
 
@@ -185,7 +185,7 @@ Never weaken, skip or delete a failing test to make CI pass. Fix the cause or fl
 
 ## 11. CI/CD and environments
 
-- **Decision record:** ADR-0002, superseded in part by ADR-0009 (to be written in Sprint 2). Jenkins runs locally in Docker (`ci/jenkins/docker-compose.yml`), with a smee.io relay delivering GitHub webhooks. Because of the 21 Dec deadline it **stays local**; moving it to EC2 is post-submission work.
+- **Decision record:** ADR-0002, superseded in part by ADR-0007 and ADR-0009. Jenkins runs locally in Docker (`ci/jenkins/docker-compose.yml`), with a smee.io relay delivering GitHub webhooks. Because of the 21 Dec deadline it **stays local**; moving it to EC2 is post-submission work.
 - **Jenkins setup:** a multibranch pipeline (GitHub Branch Source plugin) discovers branches and PRs through a GitHub webhook and reports each build to the PR as a GitHub status check. The controller is configured entirely in code (`ci/jenkins/`: Dockerfile, `plugins.txt`, `casc.yaml`), so it can be rebuilt from scratch. Nothing is configured by hand in the UI.
 - **Pipeline:** a declarative `Jenkinsfile` at the repo root. Stages run in throwaway Docker agents (`agent { docker { image ... } }`) so builds are reproducible and match local. The controller has 0 executors. A permanent agent container runs these, using the host's Docker socket (ADR-0002 records the trade-off). Keep logic in versioned scripts (e.g. `ci/scripts/*.sh`) rather than long inline Groovy, so every stage can also be run locally.
 - **CI on every PR and branch:** lint, type-check and tests for backend and frontend run as `parallel` stages, with a Postgres+pgvector sidecar for integration tests; then Docker image builds; then Playwright against the compose stack. Publish JUnit and coverage reports to Jenkins.
@@ -197,7 +197,7 @@ Never weaken, skip or delete a failing test to make CI pass. Fix the cause or fl
 ## 12. Security and cost guardrails
 
 - Never commit secrets, `.env` files or source documents. Keep `.env.example` up to date.
-- Least-privilege IAM: the EC2 instance role may only access its own S3 bucket and read its own SSM parameters.
+- Least-privilege IAM: the EC2 instance role may only access its own S3 bucket, read its own SSM parameters, pull from its two ECR repositories, and use SSM Session Manager (ADR-0009).
 - The Anthropic API key has a monthly spend limit set in the Anthropic Console, and is never logged, echoed or put in Linear.
 - Log the model, tokens and duration for every LLM call. Never log full prompts that contain document text.
 - Don't run large re-extractions or provision paid AWS resources without saying so first and estimating the cost.

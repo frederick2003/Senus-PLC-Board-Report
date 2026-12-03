@@ -17,9 +17,11 @@ Significant architectural decisions are recorded here, one per file, in Michael 
 | --- | --- | --- | --- |
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Superseded in part by ADR-0008 | SEN-18 |
 | [0002](0002-ci-cd-on-jenkins.md) | CI/CD on Jenkins, configured as code, local first and then on EC2 | Superseded in part by ADR-0007 | SEN-19 |
-| 0003 | IaC tool: Terraform vs AWS CDK | Not written | SEN-22 |
-| 0004 | Auth: Amazon Cognito vs app-managed JWT | Not written | SEN-23 |
-| 0005 | Background jobs: SQS + worker vs in-process | Not written | SEN-24 |
-| 0006 | Embedding model and vector store | Not written | SEN-25 |
+| [0003](0003-iac-with-terraform.md) | Provision AWS with Terraform | Proposed | SEN-22 |
+| [0004](0004-app-managed-jwt-auth.md) | Authenticate with app-managed JWTs in an httpOnly cookie, with seeded accounts | Proposed | SEN-23 |
+| [0005](0005-in-process-extraction-runner.md) | Run extraction in-process in the API, tracked in Postgres | Proposed | SEN-24 |
+| 0006 | Embedding model and vector store | Not written (spec 006, Sprint 4) | SEN-25 |
 | [0007](0007-recovery-from-a-red-post-bypass-build.md) | Recover from a red post-bypass build with a fix PR that has a green check | Accepted | SEN-29 |
 | [0008](0008-allow-an-adr-to-be-superseded-in-part.md) | Allow an ADR to be superseded in part | Accepted | SEN-41 |
+| [0009](0009-host-on-one-ec2-instance-with-compose.md) | Host prod on one EC2 instance running the compose stack; Jenkins stays local | Proposed | SEN-46 |
+| [0010](0010-llm-provider-anthropic-api.md) | Call Claude through the Anthropic API | Proposed | SEN-47 |

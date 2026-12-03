@@ -155,8 +155,9 @@ reviews:
 
     - path: "infra/**"
       instructions: |
-        - Least-privilege IAM: the EC2 instance role may only reach its own S3 bucket and read
-          its own SSM parameters. Flag wildcards in actions or resources.
+        - Least-privilege IAM: the EC2 instance role may only reach its own S3 bucket, read its
+          own SSM parameters, pull from its own ECR repositories and use SSM Session Manager
+          (ADR-0009). Flag wildcards in actions or resources.
         - Flag any new paid resource and anything public by default (S3 ACLs, security groups
           open to 0.0.0.0/0 on any port other than 80 and 443; SSH only from an allow-listed
           IP or via SSM Session Manager).

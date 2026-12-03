@@ -249,3 +249,16 @@ How AI tools were used to build this project: what each was asked, what was kept
   - CLAUDE.md §1, §4, §5, §7, §8, §11 and §12, `specs/README.md`, `.coderabbit.yaml` and `.env.example` updated in one PR. Sprints 3 and 4 proposed.
   - Linear: SEN-28 rescoped to an API key, ADRs SEN-22/23/24 marked with the founder's choices, ADR-0006 moved to Sprint 4, new issues for ADR-0009 (SEN-46) and ADR-0010 (SEN-47), Projects 003 and 004 created.
 - **Rejected or changed:** the first draft of the plan kept Bedrock with a fallback. The decision records (ADR-0003/4/5/9/10) are left for their own PR, since an Accepted ADR should be reviewed on its own.
+
+### 3 Dec 2026: ADRs 0003, 0004, 0005, 0009 and 0010 (SEN-22, SEN-23, SEN-24, SEN-46, SEN-47)
+
+- **Asked:** after #39 merged, write the five short ADRs recording the founder's 3 Dec choices.
+- **Agents:** Claude Code alone. It loaded the Claude API reference skill before writing ADR-0010, so model IDs, prices, structured-output and PDF limits came from current documentation rather than memory.
+- **Kept:**
+  - One page per ADR, with each Decision stating the settings later specs need (Terraform and provider versions, region, cookie and token settings, run states, instance size, ECR tags, SSM paths, model IDs).
+  - All five are **Proposed**. The founder accepts them, and ADR-0002's status line ("Superseded in part by ADR-0007, ADR-0009") changes in the same PR at acceptance (ADR-0008).
+- **Found while writing:**
+  - The API's citations can't be combined with structured outputs. So ADR-0010 makes page and snippet schema fields, checked in code against the parsed page text, instead of relying on API citations for provenance.
+  - Keeping Jenkins local means ADR-0002's CI bypass exception no longer "ends with spec 003". ADR-0009 says so explicitly.
+  - The re-plan's diagram exposed `/api` through Caddy. ADR-0004 and ADR-0009 instead keep FastAPI on the compose network only, so CLAUDE.md §4 was corrected. The instance role also needs ECR pull, which was added to CLAUDE.md §12 and `.coderabbit.yaml`.
+  - Next.js has no `/api/health` route, so the deploy smoke test uses the server-rendered system-status page from spec 001.
