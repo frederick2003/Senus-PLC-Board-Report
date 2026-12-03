@@ -17,7 +17,7 @@
 - docs **Sat 19 Dec**;
 - demo recorded and uploaded **Sun 20 Dec**.
 
-After Friday's freeze, **code** merges only as fixes. Documentation-only PRs (README, `docs/`, demo script) keep merging on Sat and Sun: they change nothing that is deployed, and the README is read from GitHub, so no re-release is needed. If a doc PR touches anything else, it follows the fix-only rule.
+After Friday's freeze, **code** merges only as fixes. Documentation-only PRs (README, `docs/`, demo script) keep merging into `dev` on Sat and Sun, because they change nothing that is deployed. A final docs-only `dev` → `main` merge on **Sun 20 Dec** puts them on the default branch that assessors read; no redeploy is needed. If a doc PR touches anything else, it follows the fix-only rule.
 
 ## Committed
 
