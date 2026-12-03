@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | Superseded in part by [ADR-0007](0007-recovery-from-a-red-post-bypass-build.md) |
+| **Status** | Superseded in part by [ADR-0007](0007-recovery-from-a-red-post-bypass-build.md), [ADR-0009](0009-host-on-one-ec2-instance-with-compose.md) |
 | **Date** | 23 Nov 2026 |
 | **Deciders** | Founder (with Claude Code drafting) |
 | **Linear** | SEN-19 |

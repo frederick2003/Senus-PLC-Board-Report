@@ -32,7 +32,7 @@ Re-scoped 3 Dec. Order for the rest of the week: decisions first, because specs 
 | C-1 | Document catalogue `data-catalog.yaml` for all source files | Chore | SEN-20 | **Done** (PR #38) |
 | RP | Re-plan to the 21 Dec deadline: CLAUDE.md, specs README, sprint files, CodeRabbit config, Linear | Chore | SEN-45 | **Done** (PR #39) |
 | C-4 | **Changed 3 Dec:** create an Anthropic API key with a monthly spend limit, make a smoke call, and set an AWS billing alarm. Founder step, **by Fri 4 Dec** | Chore | SEN-28 | Not started |
-| ADRs | Short ADRs in one PR: ADR-0003 Terraform (SEN-22), ADR-0004 app-managed JWT (SEN-23), ADR-0005 in-process runner (SEN-24), ADR-0009 EC2 + compose with Jenkins local (SEN-46), ADR-0010 Anthropic API (SEN-47) | ADR | SEN-22, 23, 24, 46, 47 | In review (Proposed) |
+| ADRs | Short ADRs in one PR: ADR-0003 Terraform (SEN-22), ADR-0004 app-managed JWT (SEN-23), ADR-0005 in-process runner (SEN-24), ADR-0009 EC2 + compose with Jenkins local (SEN-46), ADR-0010 Anthropic API (SEN-47) | ADR | SEN-22, 23, 24, 46, 47 | Accepted 3 Dec, PR #40 |
 | 002 | Jenkins CI: T10 trimmed to the runbook and README CI section (SEN-39), T11 sign-off (SEN-40); then Project 002 Completed | Spec | Project 002 | T0–T9 done (10/12) |
 | 003 | Deploy skeleton: `spec.md` **approved** | Spec | Project 003 (new) | Not started |
 | 004 | Extraction pipeline (ingestion, parsing and extraction merged): `spec.md` **approved** | Spec | Project 004 (new) | Not started |
