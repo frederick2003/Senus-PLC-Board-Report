@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | In review (draft 3 Dec 2026) |
+| **Status** | Approved, 3 Dec 2026 |
 | **Sprint** | Approve in 2; build in 3 (corpus extracted by **Fri 11 Dec**) |
 | **Depends on** | 001 (shipped); C-1 `data-catalog.yaml` (done); ADR-0005, ADR-0010 (accepted); an Anthropic API key (SEN-28) |
 | **Unblocks** | 005 (metrics, API and dashboard read these facts); 006 (commentary cites these fact IDs) |

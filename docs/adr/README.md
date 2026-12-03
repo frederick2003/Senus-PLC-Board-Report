@@ -23,6 +23,6 @@ Significant architectural decisions are recorded here, one per file, in Michael 
 | 0006 | Embedding model and vector store | Not written (spec 006, Sprint 4) | SEN-25 |
 | [0007](0007-recovery-from-a-red-post-bypass-build.md) | Recover from a red post-bypass build with a fix PR that has a green check | Accepted | SEN-29 |
 | [0008](0008-allow-an-adr-to-be-superseded-in-part.md) | Allow an ADR to be superseded in part | Accepted | SEN-41 |
-| [0009](0009-host-on-one-ec2-instance-with-compose.md) | Host prod on one EC2 instance running the compose stack; Jenkins stays local | Accepted | SEN-46 |
+| [0009](0009-host-on-one-ec2-instance-with-compose.md) | Host prod on one EC2 instance running the compose stack; Jenkins stays local | Superseded in part by ADR-0011 | SEN-46 |
 | [0010](0010-llm-provider-anthropic-api.md) | Call Claude through the Anthropic API | Accepted | SEN-47 |
-| [0011](0011-restore-points-by-schema-revision-and-immutable-release-files.md) | Key restore points by schema revision, and keep release files immutable per SHA | Proposed | SEN-46 |
+| [0011](0011-restore-points-by-schema-revision-and-immutable-release-files.md) | Key restore points by schema revision, and keep release files immutable per SHA | Accepted | SEN-46 |

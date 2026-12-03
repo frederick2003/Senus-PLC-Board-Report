@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | In review (draft 3 Dec 2026) |
+| **Status** | Approved, 3 Dec 2026 |
 | **Sprint** | Approve in 2; build in 3 (live URL by **Tue 8 Dec**) |
 | **Depends on** | 001 (shipped), ADR-0003, ADR-0009 (accepted) |
 | **Unblocks** | Every later deploy: 004's extracted data, 005's Board Report, 006's AI layer |
