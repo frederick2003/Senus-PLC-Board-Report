@@ -51,33 +51,33 @@ The decisions this builds on:
 **Extract**
 
 - **AC-4:** Classification comes from the catalogue for catalogued documents (deterministic, no LLM). An uploaded document not in the catalogue is classified by a schema-constrained call, stored with its confidence, and raises a `classification_unverified` finding. *Verify:* unit and integration tests.
-- **AC-5:** Extraction returns, for each figure, the following fields, validated against the Pydantic schema: `line_item` (from the canonical list, or `other` with its printed label), `period`, `entity` and `basis` (as printed), `value_as_printed` (the exact characters), `scale_as_printed` (`units`, `thousands` or `millions`), `page`, `snippet` (verbatim) and `confidence`. **The model never returns a computed or converted number.** *Verify:* the schema in `app/llm/schemas/`; a prompt review checklist in the PR; a test that the schema has no numeric value field.
+- **AC-5:** Extraction returns, for each figure, the following fields, validated against the Pydantic schema: `line_item` (from the canonical list, or `other` with its printed label), `period`, `entity` and `basis` (as printed), `label_as_printed` (the row label exactly as printed), `period_as_printed` (the column or heading text that names the period, e.g. `30 June 2025` or `6 months to 31 Dec 2025`), `value_as_printed` (the exact characters), `scale_as_printed` (`units`, `thousands` or `millions`), `page`, `snippet` (verbatim) and `confidence`. **The model never returns a computed or converted number.** *Verify:* the schema in `app/llm/schemas/`; a prompt review checklist in the PR; a test that the schema has no numeric value field.
 - **AC-6:** **Code**, not the model, turns `value_as_printed` and `scale_as_printed` into an exact `Decimal` amount in EUR. Brackets and a leading minus are negative; thousands separators are removed; scale is applied by multiplying with `Decimal`. A string it can't parse becomes a `value_unparseable` finding and no fact. *Verify:* table-driven unit tests covering `(1,234)`, `1.2m`, `€836,991`, `836,991`, `-`, `nil` and `€0.8m`.
-- **AC-7:** **The provenance check.** A figure is loaded as a fact only if its `snippet` occurs on its `page` (whitespace- and case-normalised) **and** `value_as_printed` occurs within the snippet. Otherwise it becomes a `provenance_unverified` finding with the candidate kept in the finding's details, and no fact is created. *Verify:* unit tests (match, wrong page, invented snippet, value not in snippet).
+- **AC-7:** **The provenance check.** A figure is loaded as a fact only if **all four** of these hold (text compared whitespace- and case-normalised):
+  1. its `snippet` occurs on its `page`;
+  2. `value_as_printed` occurs within the snippet;
+  3. `label_as_printed` occurs within the snippet, so the number is tied to its row;
+  4. `period_as_printed` occurs on the page **and** maps to the figure's `period` through a deterministic table in code (period-end dates and phrases → `FY2025`, `H1 FY2026`, `FY2026`), so the number is tied to its column.
+
+  The mapping from `label_as_printed` to `line_item` is the model's judgement, so it stays reviewable: each fact keeps its printed label, and the eval (AC-14) measures how often the mapping is right. A figure that fails any check becomes a `provenance_unverified` finding, keeping the candidate and the failed check in its details, and no fact is created. *Verify:* unit tests per check: a match; wrong page; invented snippet; value not in snippet; label not in snippet (the "`assets 100` reported as revenue" case); period text missing; period text mapping to a different period.
 
 **Validate**
 
-- **AC-8:** The accounting checks run on every document and period loaded, and store a finding (with the fact IDs used) when a check fails beyond a tolerance. The tolerance is €1, or half the printed rounding unit for rounded sources:
+- **AC-8:** The accounting checks run on every document and period loaded, and store a finding (with the fact IDs used) when a check fails beyond a tolerance. The tolerance is the **sum of each operand's rounding uncertainty**: half its printed rounding unit (€0.50 for whole euro, €500 for €'000, €50,000 for €0.1m). A statement whose rounded parts don't add up, but whose true values do, is therefore never flagged. The checks are:
   - total assets = total liabilities + equity;
   - statement subtotals (gross profit, operating profit, profit before tax, net current assets, net assets);
   - opening cash + net movement = closing cash;
   - cash-flow closing cash = balance-sheet cash.
 
   Checks that pass are recorded as `passed` too, so the UI can show what was checked. *Verify:* unit tests per check with golden fixtures, plus the findings list for the real corpus in `docs/validation.md`.
-- **AC-9:** **Cross-document checks and precedence.** Facts from different documents with the same `(line_item, period, entity, basis)` are compared within the coarser source's rounding. A disagreement is a `cross_document_conflict` finding naming both facts (rule 4). Exactly one fact per key is marked `is_preferred`, by rules 2 and 3: final over superseded; audited over unaudited; primary statements over summary figures; then the most precise unit. *Verify:* unit tests per rule; on the corpus, the H1 press release is checked against itself, the FY2026 prelim against the FY2026 annual report, and the FY2025 figures against the Information Document and the prelim comparatives.
+- **AC-9:** **Cross-document checks and precedence.** Facts from different documents with the same `(line_item, period, entity, basis)` are compared within the sum of both facts' rounding uncertainty (as in AC-8). Facts with `line_item = other` are **never compared, never preferred, and never used by metrics**. They're kept, with their printed label, as provenance for review, and reported in the eval as unmapped. A disagreement is a `cross_document_conflict` finding naming both facts (rule 4). Exactly one fact per key is marked `is_preferred`, by rules 2 and 3: final over superseded; audited over unaudited; primary statements over summary figures; then the most precise unit. *Verify:* unit tests per rule; on the corpus, the H1 press release is checked against itself, the FY2026 prelim against the FY2026 annual report, and the FY2025 figures against the Information Document and the prelim comparatives.
 
 **Load and runs**
 
 - **AC-10:** Each run is an `extraction_runs` row with status, trigger, owner, timings, input SHA-256, prompt and schema versions, the serving model of every call, and token and cost totals. `load` writes facts, findings and `succeeded` in **one transaction**, fenced on the run's status and owner (ADR-0005). It replaces that document's earlier facts and findings, so a re-run never duplicates them. *Verify:* integration tests: a re-run with no duplicates; a run whose row was set to `interrupted` writes nothing.
 - **AC-11:** **One run at a time across the API and CLI** (a Postgres advisory lock). A second CLI run is refused with a message naming the active run. A second API run waits as `queued`. Recovery under the lock marks other `running` rows `interrupted`. The API's start-up recovery also marks `queued` rows left by a previous process. *Verify:* integration tests with two connections.
 - **AC-12:** Every LLM call logs `model` (the serving model), `input_tokens`, `output_tokens`, `cache_read_input_tokens` and `duration_ms`, and never logs prompt or document text. A `refusal` or `max_tokens` stop fails that step as a stored error. *Verify:* unit tests on `AnthropicLLMClient` with a stubbed SDK transport; a log assertion that no page text appears.
-- **AC-13:** Read-only endpoints, with regenerated `frontend/lib/api/schema.d.ts`, paginated with a capped `limit`:
-  - `GET /documents` and `GET /documents/{id}` (with pages);
-  - `GET /runs/{id}`;
-  - `GET /facts?period=&line_item=&preferred=`;
-  - `GET /findings?document=&severity=`.
-
-  *Verify:* API tests; the OpenAPI diff in the PR.
+- **AC-13:** *(Moved to spec 005.)* The read endpoints for documents, runs, facts and findings ship in 005, behind `CurrentUser` (ADR-0004, backend/CLAUDE.md). That way nothing is exposed before auth exists. In 004, the founder inspects results with `python -m app.cli report --run <id>`, which prints the run, fact counts by document and the findings. *Verify:* CLI output in the PR.
 
 **Quality**
 
@@ -93,7 +93,7 @@ The decisions this builds on:
 
 - **Out of scope:**
   - The `embed` stage and chunks (spec 006).
-  - The upload endpoint `POST /documents`, which needs `admin` auth (ADR-0004), so it lands in **spec 005**. 004 provides the service function and runner it will call.
+  - **All HTTP endpoints.** The upload endpoint `POST /documents` and the read endpoints for documents, runs, facts and findings need auth (ADR-0004), so they land in **spec 005**. 004 provides the service functions and runner they will call, plus CLI commands.
   - Metrics (005).
   - Editing or approving findings in the UI.
   - Real DOCX parsing (no real DOCX in the corpus; rejected by AC-2).
@@ -147,14 +147,14 @@ erDiagram
   documents { uuid id PK; text catalog_id UK; text sha256 UK; text media_type; int pages; bool text_layer; text doc_type; text entity_id FK; text basis; text period_id FK; text unit; bool audited; text status; text financial_data; text storage_key; timestamptz created_at }
   document_pages { uuid document_id FK; int page_no; text text; text text_source; uuid ocr_run_id FK; text ocr_model; text ocr_prompt_version }
   extraction_runs { uuid id PK; uuid document_id FK; text status; text trigger; text owner; timestamptz started_at; timestamptz finished_at; timestamptz heartbeat_at; text input_sha256; jsonb prompt_versions; text schema_version; jsonb models_used; int input_tokens; int output_tokens; numeric cost_usd; text error }
-  facts { uuid id PK; uuid document_id FK; uuid run_id FK; text line_item; text label_as_printed; text period_id FK; text entity_id FK; text basis; numeric value; text unit; text value_as_printed; text scale_as_printed; int page_no; text snippet; numeric confidence; text model_id; bool is_preferred }
+  facts { uuid id PK; uuid document_id FK; uuid run_id FK; text line_item; text label_as_printed; text period_as_printed; text period_id FK; text entity_id FK; text basis; numeric value; text unit; text value_as_printed; text scale_as_printed; int page_no; text snippet; numeric confidence; text model_id; bool is_preferred }
   findings { uuid id PK; uuid run_id FK; uuid document_id FK; text check_code; text severity; text status; text period_id; text message; jsonb details }
 ```
 
 - `facts.value` is `NUMERIC(20,4)`; `unit` is `EUR`, `count` or `percent`. No floats anywhere (CLAUDE.md §3).
 - `findings.status` is `passed` or `failed`. `severity` is `error`, `warning` or `info`. `details` holds fact IDs and expected and actual values as strings.
 - Constraints:
-  - a unique partial index on `facts (line_item, period_id, entity_id, basis) WHERE is_preferred`;
+  - a unique partial index on `facts (line_item, period_id, entity_id, basis) WHERE is_preferred`, plus a check that `is_preferred` is false when `line_item = 'other'`;
   - `document_pages` has primary key `(document_id, page_no)`;
   - `extraction_runs.status` is checked against its five values.
 - One Alembic revision, `0002_extraction_model`, with a working `downgrade()`. `entities` and `periods` are seeded from the catalogue by `ingest`, not by the migration.
@@ -180,7 +180,11 @@ erDiagram
 
 - Prompts live in `app/llm/prompts/{ocr,classify,extract}.py` as versioned constants (`EXTRACT_PROMPT_VERSION = "1"`). The system prompt and line-item list come first, so prompt caching applies.
 - `AnthropicLLMClient` implements `LLMClient.complete(prompt, *, schema)` with `messages.parse(output_format=schema)`. It sets `max_retries=3`, a timeout from settings, and an explicit effort setting. It checks `stop_reason`, records `response.model`, and doesn't send `fallbacks` (ADR-0010).
-- **Statement page selection:** the extract stage sends only pages whose text matches statement headings (e.g. "statement of financial position", "balance sheet", "cash flow", "profit and loss", "income statement"), plus the press releases' highlight pages. The rules live in code, so they're tested and need no LLM call.
+- **Statement page selection** (rules in code, tested, no LLM call):
+  - A statement **starts** on a page whose text matches a statement heading ("statement of financial position", "balance sheet", "cash flow", "profit and loss", "income statement", "statement of comprehensive income").
+  - It **continues** onto each following page until one of these happens: the next page starts another statement heading; the next page has no numeric table lines (fewer than 3 lines ending in a number); or 4 pages have been taken. This catches statements that run over without repeating their heading.
+  - Press releases send their highlight and financial-table pages.
+  - If no heading matches in a document with `financial_data ≠ none`, all its pages are sent, and an `info` finding records that selection fell back.
 - New settings: `ANTHROPIC_API_KEY`, `LLM_EXTRACTION_MODEL`, `LLM_REASONING_MODEL`, `LLM_TIMEOUT_SECONDS`, `LLM_EXTRACTION_EFFORT`, `DOCUMENT_STORE` (`local` or `s3`), `DOCUMENT_STORE_PATH`, `S3_BUCKET`. `.env.example` is updated.
 
 ### 5. Errors
@@ -220,16 +224,16 @@ Groups are Linear issues (`[S3] 004 G<k>`). Order: G1 → G2 → G3 → G4 → G
 
 ### G3: Classify, extract, normalise (AC-4 to AC-7): target Wed 9 Dec
 
-- [ ] T7 Line-item list, page selection, prompts and schemas. *Test:* schema shape; page-selection unit tests.
+- [ ] T7 Line-item list, period-phrase table, page selection (including continuation pages), prompts and schemas. *Test:* schema shape; page-selection unit tests (a statement continuing without a heading, the fallback); period-mapping table tests.
 - [ ] T8 `normalise.py` (value parsing) and the provenance check. *Test:* AC-6 and AC-7 tables.
 - [ ] T9 Classify (catalogue path, plus the LLM path for uploads) and the extract stage. *Test:* integration with recorded fake outputs.
 
-### G4: Validate, precedence, load, runner (AC-8 to AC-11, AC-13): target Thu 10 Dec
+### G4: Validate, precedence, load, runner (AC-8 to AC-11): target Thu 10 Dec
 
 - [ ] T10 Accounting checks and cross-document checks. *Test:* per-check unit tests.
 - [ ] T11 Precedence (`is_preferred`). *Test:* per-rule unit tests.
 - [ ] T12 Fenced `load`, the runner, the advisory lock and recovery, and the CLI `extract` command. *Test:* AC-10 and AC-11 integration tests.
-- [ ] T13 Read endpoints and regenerated frontend types. *Test:* API tests (AC-13).
+- [ ] T13 The `report` CLI command (AC-13's interim inspection). *Test:* CLI output on the integration fixture.
 
 ### G5: Eval and the full corpus run (AC-14, AC-15): target Fri 11 Dec
 

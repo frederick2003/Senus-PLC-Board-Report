@@ -53,7 +53,14 @@ Each AC names how it's verified. Evidence goes in [Verification](#verification) 
 **Rollback and backups (CodeRabbit, PR #40)**
 
 - **AC-11:** `deploy.sh --rollback <sha>` never builds. It redeploys the existing images for `<sha>`, and fails before changing anything if either image is missing. *Verify:* a rollback to a real previous SHA, then one to a made-up SHA.
-- **AC-12:** For a release that adds an Alembic revision, `deploy.sh` first writes `backups/pre-deploy/<sha>.dump`. Re-running the same SHA keeps the existing dump (a conditional put). `deploy.sh --rollback <prev-sha> --restore` restores that dump, then starts the previous image, which comes up healthy. *Verify:* a drill on the first real migrating release, spec 004's data-model migration (004 G1): release it, re-run the same SHA, roll back with `--restore` and confirm the previous image is healthy, then release it again. Record the dump's ETag before and after the re-run.
+- **AC-12:** **Restore points follow the schema, not the SHA** (Design §4).
+  - Before any start that will run a migration (the database's `alembic_version` differs from the image's `alembic heads`), the instance writes a new, uniquely named dump, `backups/pre-deploy/<utc-timestamp>-<db-revision>.dump`. Every attempt gets its own dump, and none is ever overwritten.
+  - `deploy.sh --rollback <sha> --restore` restores the **newest dump taken at that SHA's schema revision** into a freshly recreated database, then starts that SHA's images. It fails before changing anything if no such dump exists.
+  - *Verify:* a drill on the first real migrating release, spec 004's data-model migration (004 G1):
+    1. Release it.
+    2. Roll back with `--restore` and confirm the previous image is healthy and the new tables are gone.
+    3. Release it again and confirm a second, distinct dump.
+    4. Roll back to the release before that, from a later non-migrating release, and confirm it picks the right dump.
 - **AC-13:** A nightly `pg_dump` lands in `backups/nightly/`, and `ci/scripts/restore.sh <key>` restores one into the running stack. *Verify:* a timer-triggered dump listed in S3, plus one restore drill.
 
 **Docs**
@@ -83,7 +90,10 @@ Each AC names how it's verified. Evidence goes in [Verification](#verification) 
 
 - **The default VPC and a public subnet.** One instance with a public EIP gains nothing from a custom VPC at this scale. A custom VPC is a post-submission item.
 - **Terraform never holds secret values.** It creates no SSM parameters with values. The founder puts them with `aws ssm put-parameter --type SecureString` (runbook), so the state file stays secret-free (AC-10).
-- **Release files go through S3.** `deploy.sh` uploads the compose files, the Caddyfile and `remote-apply.sh` to `s3://<bucket>/releases/<sha>/`, and the instance downloads them. This adds a **read-only `releases/` prefix** to the role's S3 permissions listed in ADR-0009. It's a narrower addition, recorded here rather than in a new ADR. *Founder: say if you'd rather have a superseding ADR.*
+- **Release files go through S3.** `deploy.sh` uploads the compose files, the Caddyfile and `remote-apply.sh` to `s3://<bucket>/releases/<sha>/`, and the instance downloads them. This adds a **read-only `releases/` prefix** to the role's S3 permissions listed in ADR-0009. It's a narrower addition, recorded here rather than in a new ADR.
+- **Restore points are keyed by schema revision and timestamp, not `<sha>.dump`.** ADR-0009 named `backups/pre-deploy/<sha>.dump` with a conditional put. CodeRabbit's review of this spec showed that key breaks in four cases: re-releasing after a rollback, failed starts, rollbacks across non-migrating releases, and leftover tables. The guarantees ADR-0009 cares about still hold: write-once, never expiring, and the state before each migration (Design §4).
+
+*Founder: these two points refine ADR-0009's mechanism without changing its decision. Say if you'd rather record them in a superseding ADR.*
 
 ## Design
 
@@ -106,7 +116,8 @@ infra/
 docker-compose.prod.yml     override: ECR images, no host ports (!reset), caddy service
 deploy/Caddyfile            {$SITE_ADDRESS} → reverse_proxy web:3000
 deploy/remote-apply.sh      runs on the instance (see §4)
-deploy/backup.sh            pg_dump | aws s3 cp - (nightly and pre-deploy)
+deploy/backup.sh            pg_dump to a local file, then upload (nightly and pre-deploy)
+deploy/restore.sh           recreate the database and pg_restore a named dump
 deploy/senus-backup.service, .timer
 ci/scripts/deploy.sh        release / rollback driver (runs on the founder's machine)
 ci/scripts/restore.sh       restore a named dump
@@ -155,23 +166,30 @@ sequenceDiagram
   F->>D: deploy.sh   (or --rollback <sha> [--restore])
   D->>D: guards: clean tree, HEAD == origin/main (release only)
   D->>E: tags present? release: build+push if absent · rollback: fail if absent
-  D->>I: read /opt/senus/DEPLOYED_SHA
-  D->>D: git diff DEPLOYED..SHA -- backend/migrations/versions
-  alt release adds a migration
-    D->>I: backup.sh pre-deploy <sha>  (S3 put with If-None-Match: *)
-  end
-  D->>S: upload releases/<sha>/ (compose files, Caddyfile, remote-apply.sh)
-  D->>I: send-command: remote-apply.sh <sha> [--restore <dump-key>]
+  D->>S: upload releases/<sha>/ (compose files, Caddyfile, remote-apply.sh, backup.sh, restore.sh)
+  D->>I: send-command: remote-apply.sh <sha> [--restore]
   I->>S: fetch releases/<sha>/ and SSM params → /opt/senus/.env (0600)
-  I->>I: [restore] stop api, pg_restore --clean, then continue
-  I->>E: docker compose pull; up -d --wait (api migrates on start)
-  I->>I: write DEPLOYED_SHA; install/refresh backup timer
+  I->>E: docker compose pull <sha>
+  I->>I: db_rev = SELECT version_num FROM alembic_version
+  I->>I: img_rev = alembic heads inside the <sha> api image (no DB needed)
+  I->>I: write release.json {attempting: <sha>, from_rev: db_rev} before any change
+  alt img_rev is ahead of db_rev (a migration will run)
+    I->>S: backup.sh pre-deploy: dump to a local file, then upload to a new unique key
+  else img_rev is behind db_rev (rollback)
+    I->>I: no --restore → stop, nothing changed · with --restore → find the newest dump tagged img_rev, or stop
+    I->>I: stop api and web; DROP and CREATE the database; pg_restore the dump
+  end
+  I->>I: docker compose up -d --wait (api migrates on start)
+  I->>I: release.json {deployed: <sha>, rev: img_rev}; install/refresh backup timer
   D->>D: smoke: GET https://<host>/ → 200 and "API: ready", 10 tries × 6 s
   D-->>F: exit 0, or non-zero with the failing step
 ```
 
-- `--rollback <sha>` where `<sha>` is older than `DEPLOYED_SHA` and migrations differ: `deploy.sh` requires `--restore`, and uses `backups/pre-deploy/<DEPLOYED_SHA>.dump`. Without `--restore` it stops and explains why.
-- `remote-apply.sh` is idempotent: re-running the same SHA is safe (AC-12).
+- **The decision comes from the database itself.** The live `alembic_version` and the target image's `alembic heads` are compared, not the last deployed SHA. A release whose migration committed but whose start-up failed is therefore handled correctly: the database is already at the new revision, so a rollback sees "behind" and restores.
+- **Restore points:** `backups/pre-deploy/<utc-timestamp>-<db-revision>.dump`. Each also carries object metadata (`alembic-revision`, `from-sha`, `to-sha`). A unique key per attempt means a re-release after a rollback gets a fresh dump that includes data written in between. Nothing is ever overwritten, so no conditional put is needed. The dump is written to a local file and uploaded only after `pg_dump` exits 0, so a partial dump never becomes a restore point.
+- **Choosing a restore point:** the newest dump whose `alembic-revision` equals the target SHA's head. This holds across any number of non-migrating releases in between (for example, rolling back from C to A when only B migrated).
+- **Restoring into a clean database:** `DROP DATABASE` and `CREATE DATABASE`, then `pg_restore` into the empty database. Tables created by the newer migration can't survive the rollback, so re-releasing it later works. The dump includes `CREATE EXTENSION vector`.
+- `remote-apply.sh` is idempotent: re-running a SHA whose revision matches the database neither dumps nor restores.
 - `SITE_ADDRESS` comes from the Terraform output (`<ip-with-dashes>.sslip.io`). Caddy's `caddy_data` volume persists certificates across deploys, avoiding Let's Encrypt rate limits.
 
 ### 5. Errors
@@ -180,7 +198,9 @@ sequenceDiagram
 | --- | --- |
 | A guard fails (dirty tree, wrong `HEAD`) | Exit 2 before any AWS call, with the reason |
 | Image missing on rollback | Exit 3, naming the missing tag; nothing changes |
-| A pre-deploy dump already exists | Keep it, log "kept existing restore point", and continue |
+| `pg_dump` fails before a migrating start | Exit 6; nothing is uploaded and the old containers keep running |
+| Rollback across a migration without `--restore` | Exit 7 before any change, naming the revisions and the dump it would use |
+| No dump at the target's revision | Exit 8 before any change |
 | SSM command fails or times out (10 min) | Exit 4, printing the command's stderr from SSM |
 | Smoke test fails | Exit 5. The stack is left running for diagnosis; the runbook says to roll back |
 
@@ -188,7 +208,8 @@ sequenceDiagram
 
 - **Static:** `terraform fmt` and `validate`, plus `tflint`, run as a step in `deploy.sh --check`. Jenkins gets no Terraform stage, since it has no AWS credentials (ADR-0003).
 - **Script:** bats tests for `deploy.sh`'s guards and argument handling, with `aws` and `docker` stubbed on `PATH` (AC-7, AC-11's missing-image branch). They run in the backend gate's container, or are cut (see cut list).
-- **Live drills** (founder-run, evidence recorded): first deploy (AC-6, AC-8, AC-9), SSM scope (AC-3), migration release, re-run and rollback with restore (AC-12), nightly dump and restore (AC-13).
+- **Restore logic:** the revision comparison and dump selection (newest dump at a revision, with and without intermediate releases) are a small function in `remote-apply.sh`, tested with bats against fixture listings.
+- **Live drills** (founder-run, evidence recorded): first deploy (AC-6, AC-8, AC-9), SSM scope (AC-3), the AC-12 drill sequence, nightly dump and restore (AC-13).
 
 ### 7. Cost (estimated; checked at `plan`)
 
