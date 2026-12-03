@@ -262,3 +262,28 @@ How AI tools were used to build this project: what each was asked, what was kept
   - Keeping Jenkins local means ADR-0002's CI bypass exception no longer "ends with spec 003". ADR-0009 says so explicitly.
   - The re-plan's diagram exposed `/api` through Caddy. ADR-0004 and ADR-0009 instead keep FastAPI on the compose network only, so CLAUDE.md §4 was corrected. The instance role also needs ECR pull, which was added to CLAUDE.md §12 and `.coderabbit.yaml`.
   - Next.js has no `/api/health` route, so the deploy smoke test uses the server-rendered system-status page from spec 001.
+
+### 3 Dec 2026: Specs 003 and 004, ADR-0011, and the document reading pass (PR #41)
+
+- **Asked:**
+  - draft lean specs 003 and 004;
+  - work through CodeRabbit's reviews;
+  - then read the source documents to ground the plan: items 1 (scan legibility) and 2 (row labels).
+- **Agents:** Claude Code alone.
+  - **Scans:** the Read tool couldn't render PDFs (no poppler), so pages were rendered with `pypdfium2` (the library spec 004 uses) into the session scratchpad, then viewed as images.
+  - **Text-layer documents:** extracted with `pypdf`.
+  - Nothing from `data/` was committed.
+- **Kept:**
+  - Two CodeRabbit rounds on the specs (16 findings). The 003 restore design was rebuilt around the database's Alembic revision instead of the last deployed SHA, after five findings shared that root cause.
+  - ADR-0011 (Proposed) supersedes ADR-0009 in part, as ADR-0001 requires.
+  - Fixes in 004: the line item is decided in code from a reviewed label table; full-token value matching; same-document comparisons.
+- **Found by reading the documents, and changed in the catalogue and spec 004:**
+  - The scans are clean at about 150 dpi.
+  - FY2026 and FY2025 are audited, with unmodified opinions, and have mixed consolidated and company statements on known pages.
+  - The layout is **FRS 102**, so the line-item list and balance-sheet checks were rebuilt.
+  - **FY2024** and **H1 FY2025** comparatives exist, and both were added as periods.
+  - **Signs are printed three ways**, including unsigned losses in the H1 release. Sign rules moved into the label table; without them, H1's operating loss would have loaded as a profit.
+  - Highlights **truncate** (€836k for 836,991), so the tolerance became one full printed unit.
+  - Text-layer rows keep their column order, so a column check is possible where row structure survives.
+  - One real discrepancy, H1 highlights' HY25 gross profit "€272.0k" against 272,331, is now an expected finding.
+- **Rejected:** keeping the IFRS-style line items and the "total assets = liabilities + equity" check. Neither matches what the documents print.

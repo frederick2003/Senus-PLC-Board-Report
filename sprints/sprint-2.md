@@ -81,7 +81,7 @@ Pipeline, metrics and auth implementation. AWS resources other than the billing 
 
   CLAUDE.md §3 corrected.
 - **Wed 2 Dec:** no session logged; C-4 (scheduled today) not done.
-- **Thu 3 Dec:** (mid-sprint check) **Re-plan (SEN-45):** the founder set a 21 Dec deadline. The roadmap is compressed to Sprint 4, hosting becomes one EC2 instance, the LLM provider the Anthropic API, specs become lean, and this sprint is re-scoped. Sprints 3 and 4 proposed. PR #39 merged after Jenkins build #2 went green (build #1 was stranded by a controller restart). ADRs 0003, 0004, 0005, 0009 and 0010 drafted as Proposed.
+- **Thu 3 Dec:** (mid-sprint check) **Re-plan (SEN-45):** the founder set a 21 Dec deadline. The roadmap is compressed to Sprint 4, hosting becomes one EC2 instance, the LLM provider the Anthropic API, specs become lean, and this sprint is re-scoped. Sprints 3 and 4 proposed. PR #39 merged after Jenkins build #2 went green (build #1 was stranded by a controller restart). ADRs 0003, 0004, 0005, 0009 and 0010 drafted as Proposed. ADRs accepted and merged (#40). Specs 003 and 004 drafted (#41), with two CodeRabbit rounds and ADR-0011 proposed. **Document reading pass:** the scans are clean and legible; the accounts are FRS 102 and audited; FY2024 and H1 FY2025 were added as periods; signs are printed three ways; one real highlights-vs-table discrepancy was found. Catalogue and spec 004 updated.
 - **Fri 4 Dec:**
 - **Sat 5 Dec:**
 - **Sun 6 Dec:**

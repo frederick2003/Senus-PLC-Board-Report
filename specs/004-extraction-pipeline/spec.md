@@ -24,8 +24,19 @@ What the corpus looks like (`data-catalog.yaml`, C-1):
   - the constitution (76 pages, with no financial data, so it isn't OCR'd).
 - **Financial data:** primary statements in 5 documents and headline figures in 4. The rest are notices.
 - **One company under three names** (Senus PLC, Senus Limited, ADF Farm Solutions Limited), so each figure records its entity and basis.
-- **Units:** tables in whole euro; press-release highlights rounded to €k and €m; signs printed as brackets in some documents and as positive costs in others.
+- **Units:** tables in whole euro. Press-release highlights are **truncated**, not rounded, to €k or €m (836,991 is printed "€836k").
+- **Signs are printed three ways:** brackets in the statutory accounts and the FY2026 preliminary results; a minus in the H1 cash flow and balance sheet; and **unsigned, with the sign carried by the label**, in the H1 profit and loss ("Group operating loss 483,753").
 - **Precedence rules 1–4:** duplicates are ingested once; versions are judged by content; audited and final beats preliminary; a disagreement is a finding, never silently resolved.
+
+**What reading the documents showed (3 Dec 2026).** This shapes the design below. Rendered scan pages and the text-layer statements were read by eye; the details are in `data-catalog.yaml`.
+
+- **The scans are clean.** At about 150 dpi the FY2026 and FY2025 statements are fully legible, so vision OCR is low-risk. Both are audited (unmodified opinions) and `mixed` basis, with consolidated and company statements on known pages.
+- **The format is Irish FRS 102, not IFRS.** The labels are "Turnover", "Debtors", "Creditors: amounts falling due within one year", "Total Assets less Current Liabilities", "Net Assets", "Capital and Reserves". There is no printed "total assets" or "total liabilities". The line items and checks below follow this format.
+- **Five periods, not three.** The FY2025 accounts and the Information Document carry **FY2024** comparatives; the H1 release carries **H1 FY2025**. The catalogue now lists both.
+- **The accounts reconcile when checked by hand.** FY2026: turnover 998,002 − cost of sales 178,355 = gross profit 819,647. The cash-flow adjustments sum to the printed (696,806). Closing cash of 135,222 equals the balance sheet. The FY2026 preliminary results match the audited report line for line.
+- **One real discrepancy to surface.** The H1 release's highlights give HY25 gross profit as "€272.0k", but its own table prints 272,331.
+- **Some subtotals have no label** (e.g. current assets of 604,635). The text layer of the preliminary results' company balance sheet (p10) is damaged.
+- **The KPIs exist for one year only.** FY2025: 138 customer accounts (36 Enterprise, 98 Independent, 4 R&D) and revenue by channel 69% / 4% / 27% (Information Document). FY2026: "14 Senus ERA clients" (highlights). H1 FY2026: bank debt €76.5k and an "approx. €700k" closed pipeline.
 
 The decisions this builds on:
 
@@ -52,26 +63,34 @@ The decisions this builds on:
 
 - **AC-4:** Classification comes from the catalogue for catalogued documents (deterministic, no LLM). An uploaded document not in the catalogue is classified by a schema-constrained call, stored with its confidence, and raises a `classification_unverified` finding. *Verify:* unit and integration tests.
 - **AC-5:** Extraction returns, for each figure, the following fields, validated against the Pydantic schema: `line_item` (from the canonical list, or `other` with its printed label), `period`, `entity` and `basis` (as printed), `label_as_printed` (the row label exactly as printed), `period_as_printed` (the column or heading text that names the period, e.g. `30 June 2025` or `6 months to 31 Dec 2025`), `value_as_printed` (the exact characters), `scale_as_printed` (`units`, `thousands` or `millions`), `page`, `snippet` (verbatim) and `confidence`. **The model never returns a computed or converted number.** *Verify:* the schema in `app/llm/schemas/`; a prompt review checklist in the PR; a test that the schema has no numeric value field.
-- **AC-6:** **Code**, not the model, turns `value_as_printed` and `scale_as_printed` into an exact `Decimal` amount in EUR. Brackets and a leading minus are negative; thousands separators are removed; scale is applied by multiplying with `Decimal`. A string it can't parse becomes a `value_unparseable` finding and no fact. *Verify:* table-driven unit tests covering `(1,234)`, `1.2m`, `€836,991`, `836,991`, `-`, `nil` and `€0.8m`.
-- **AC-7:** **The provenance check.** A figure is loaded as a fact only if **all four** of these hold (text compared whitespace- and case-normalised):
+- **AC-6:** **Code**, not the model, turns `value_as_printed` and `scale_as_printed` into an exact `Decimal` amount in EUR, in the canonical sign of its line item (Design §3):
+  - brackets and a leading minus mean negative; thousands separators are removed; `-`, `—`, `nil` and `0` mean zero; scale multiplies as a `Decimal`;
+  - an **unsigned** value takes its sign from the **label's sign rule** in the reviewed label table: `cost` (a cost or expense printed unsigned is stored negative), `loss` (a "loss" printed unsigned is stored negative), or `as_printed`. This covers H1's "Cost of sales 64,861" and "Group operating loss 483,753";
+  - a string it can't parse becomes a `value_unparseable` finding, and no fact.
+
+  The accounting checks (AC-8) catch any sign rule that is wrong. *Verify:* table-driven unit tests covering `(1,234)`, `-124,837`, `1.2m`, `€836,991`, `€836k`, `-`, `nil`, `€0.8m`, plus H1's unsigned cost and loss rows.
+- **AC-7:** **The provenance check.** A figure is loaded as a fact only if **all** of these hold (text compared whitespace- and case-normalised):
   1. its `snippet` occurs on its `page`;
   2. `value_as_printed` equals a **complete numeric token** in the snippet, including its brackets or sign, so `(100)` can never be loaded as `100`;
   3. `label_as_printed` occurs within the snippet, so the number is tied to its row;
   4. **The line item is decided in code, not by the model.** `label_as_printed` (normalised) must appear in the reviewed **label table** (`app/domain/line_item_labels.yaml`: printed labels → `line_item`), and map to the `line_item` the model proposed. An unknown label, or one mapped elsewhere (`assets` proposed as `revenue`), fails. The founder extends the table by reviewing `label_unmapped` findings; each addition is a reviewed commit;
-  5. `period_as_printed` occurs on the page **and** maps to the figure's `period` through a deterministic table in code (period-end dates and phrases → `FY2025`, `H1 FY2026`, `FY2026`).
+  5. `period_as_printed` occurs on the page **and** maps to the figure's `period` through a deterministic table in code (period-end dates and phrases such as `2025`, `30 June 2025`, `31-Dec-25`, `Six months to 31-Dec-24` → `FY2024`, `H1 FY2025`, `FY2025`, `H1 FY2026`, `FY2026`). Balance-sheet values take the period whose end date is their "as at" date;
+  6. **Column check, wherever the row's structure survives.** In the documents read, a text-layer row reads `label value-1 value-2` in the header's column order, and an OCR transcript keeps tables as Markdown columns. So code checks that the value's position among the row's numbers matches the position of its period heading in the header. A mismatch is a `provenance_unverified` finding.
 
-  **Known limit (stated, not hidden):** flattened PDF text doesn't reliably keep table columns, so code can't prove that a period heading belongs to the value's *column*. A value read from the wrong column is caught indirectly: the accounting checks (AC-8) fail for the period, and the cross-document checks (AC-9) compare each year's figures with the next year's printed comparatives. The eval (AC-14) measures how often it happens. `docs/assumptions.md` records this. A figure that fails any check becomes a finding (`provenance_unverified`, or `label_unmapped` for check 4), keeping the candidate and the failed check in its details, and no fact is created. *Verify:* unit tests per check: a match; wrong page; invented snippet; value only a substring (`(100)` vs `100`); label not in snippet; `assets` proposed as `revenue`; unknown label; period text missing; period text mapping to a different period.
+  **Remaining limit (stated, not hidden):** where a page's row structure is lost (as on the preliminary results' damaged company balance sheet, p10), check 6 can't run, and the fact is loaded with `column_checked = false`. A wrong column there is still caught indirectly, by the accounting checks (AC-8) and by comparison with the next year's printed comparatives (AC-9). The eval (AC-14) measures the rate, and `docs/assumptions.md` records the limit. A figure that fails any check becomes a finding (`provenance_unverified`, or `label_unmapped` for check 4), keeping the candidate and the failed check in its details, and no fact is created. *Verify:* unit tests per check: a match; wrong page; invented snippet; value only a substring (`(100)` vs `100`); label not in snippet; `assets` proposed as `revenue`; unknown label; period text missing; period text mapping to a different period.
 
 **Validate**
 
-- **AC-8:** The accounting checks run on every document and period loaded, and store a finding (with the fact IDs used) when a check fails beyond a tolerance. The tolerance is the **sum of each operand's rounding uncertainty**: half its printed rounding unit (€0.50 for whole euro, €500 for €'000, €50,000 for €0.1m). A statement whose rounded parts don't add up, but whose true values do, is therefore never flagged. The checks are:
-  - total assets = total liabilities + equity;
+- **AC-8:** The accounting checks run on every document and period loaded, and store a finding (with the fact IDs used) when a check fails beyond a tolerance. The tolerance is the **sum of each operand's printing uncertainty**: half a unit for a whole-euro table value (€0.50), and **one full unit for a value printed to €k or €m**, because the highlights truncate rather than round (€1,000 for "€836k", €100 for "€289.9k"). A statement whose printed parts don't add up, but whose true values do, is therefore never flagged. The checks, in the FRS 102 layout (labelled lines only, since unlabelled subtotals aren't loaded):
+  - fixed assets + debtors + cash + creditors due within one year (negative) = total assets less current liabilities;
+  - total assets less current liabilities + creditors due after one year + provisions (both negative) = net assets;
+  - net assets = equity attributable to owners (share capital + share premium + retained earnings);
   - statement subtotals (gross profit, operating profit, profit before tax, net current assets, net assets);
   - opening cash + net movement = closing cash;
   - cash-flow closing cash = balance-sheet cash.
 
   Checks that pass are recorded as `passed` too, so the UI can show what was checked. *Verify:* unit tests per check with golden fixtures, plus the findings list for the real corpus in `docs/validation.md`.
-- **AC-9:** **Cross-document checks and precedence.** Distinct facts with the same `(line_item, period, entity, basis)`, **whether from different documents or the same one** (e.g. a press release's highlights against its own tables), are compared within the sum of both facts' rounding uncertainty (as in AC-8). Facts with `line_item = other` are **never compared, never preferred, and never used by metrics**. They're kept, with their printed label, as provenance for review, and reported in the eval as unmapped. A disagreement is a `cross_document_conflict` finding naming both facts (rule 4). Exactly one fact per key is marked `is_preferred`, by rules 2 and 3: final over superseded; audited over unaudited; primary statements over summary figures; then the most precise unit. *Verify:* unit tests per rule; on the corpus, the H1 press release is checked against itself, the FY2026 prelim against the FY2026 annual report, and the FY2025 figures against the Information Document and the prelim comparatives.
+- **AC-9:** **Cross-document checks and precedence.** Distinct facts with the same `(line_item, period, entity, basis)`, **whether from different documents or the same one** (e.g. a press release's highlights against its own tables), are compared within the sum of both facts' rounding uncertainty (as in AC-8). Facts with `line_item = other` are **never compared, never preferred, and never used by metrics**. They're kept, with their printed label, as provenance for review, and reported in the eval as unmapped. A disagreement is a `cross_document_conflict` finding naming both facts (rule 4). Exactly one fact per key is marked `is_preferred`, by rules 2 and 3: final over superseded; audited over unaudited; primary statements over summary figures; then the most precise unit. *Verify:* unit tests per rule. On the corpus: the H1 release is checked against itself, the FY2026 preliminary results against the FY2026 annual report (expect no conflicts), and FY2025 and FY2024 against the Information Document and the comparatives. **Expected finding:** H1 highlights' HY25 gross profit "€272.0k" against the table's 272,331. If the run doesn't raise it, AC-9 isn't met.
 
 **Load and runs**
 
@@ -110,7 +129,7 @@ The decisions this builds on:
 
 - **Every figure is extracted from page text, including from scans.** Scans are first transcribed page by page into text (with tables as Markdown) by Claude vision (AC-3). Extraction then works the same way for every document, and the provenance check (AC-7) has a page text to check against. The transcript is stored, so a reviewer can see exactly what the model read.
 - **The model returns printed strings; code does all numeric conversion** (AC-5, AC-6). That includes scale (€'000) and sign, which is a stricter reading of "LLMs never do arithmetic".
-- **Canonical line items:** a fixed list (about 40 codes across the income statement, balance sheet, cash flow and KPIs, e.g. `customer_accounts`) in `app/domain/line_items.py`. The model must choose from it or return `other`, so metrics in 005 can rely on stable codes. The list is reviewed with this spec (Design §3).
+- **Canonical line items:** a fixed list (about 70 codes in the FRS 102 layout, built from the labels the documents actually print) in `app/domain/line_items.py`, with a reviewed label table that decides the line item and its sign. The model must choose from it or return `other`, so metrics in 005 can rely on stable codes. The list is reviewed with this spec (Design §3).
 
 ## Design
 
@@ -148,7 +167,7 @@ erDiagram
   documents { uuid id PK; text catalog_id UK; text sha256 UK; text media_type; int pages; bool text_layer; text doc_type; text entity_id FK; text basis; text period_id FK; text unit; bool audited; text status; text financial_data; text storage_key; timestamptz created_at }
   document_pages { uuid document_id FK; int page_no; text text; text text_source; uuid ocr_run_id FK; text ocr_model; text ocr_prompt_version }
   extraction_runs { uuid id PK; uuid document_id FK; text status; text trigger; text owner; timestamptz started_at; timestamptz finished_at; timestamptz heartbeat_at; text input_sha256; jsonb prompt_versions; text schema_version; jsonb models_used; int input_tokens; int output_tokens; numeric cost_usd; text error }
-  facts { uuid id PK; uuid document_id FK; uuid run_id FK; text line_item; text label_as_printed; text period_as_printed; text period_id FK; text entity_id FK; text basis; numeric value; text unit; text value_as_printed; text scale_as_printed; int page_no; text snippet; numeric confidence; text model_id; bool is_preferred }
+  facts { uuid id PK; uuid document_id FK; uuid run_id FK; text line_item; text label_as_printed; text period_as_printed; text period_id FK; text entity_id FK; text basis; numeric value; text unit; text value_as_printed; text scale_as_printed; int page_no; bool column_checked; text snippet; numeric confidence; text model_id; bool is_preferred }
   findings { uuid id PK; uuid run_id FK; uuid document_id FK; text check_code; text severity; text status; text period_id; text message; jsonb details }
 ```
 
@@ -160,16 +179,25 @@ erDiagram
   - `extraction_runs.status` is checked against its five values.
 - One Alembic revision, `0002_extraction_model`, with a working `downgrade()`. `entities` and `periods` are seeded from the catalogue by `ingest`, not by the migration.
 
-### 3. Canonical line items (draft, reviewed with the spec)
+### 3. Canonical line items and labels
 
-| Statement | Codes |
+Built from the labels printed in the five primary-statement documents (FRS 102 layout). **Canonical sign:** income and inflows are positive; costs, losses, liabilities and outflows are negative, as the statutory accounts print them.
+
+| Statement | Code (example printed labels) |
 | --- | --- |
-| Income | `revenue`, `cost_of_sales`, `gross_profit`, `administrative_expenses`, `other_operating_income`, `operating_profit`, `finance_income`, `finance_costs`, `profit_before_tax`, `tax`, `profit_for_period`, `depreciation_amortisation`, `ebitda_as_reported` |
-| Balance | `intangible_assets`, `property_plant_equipment`, `non_current_assets`, `trade_receivables`, `other_receivables`, `cash`, `current_assets`, `total_assets`, `trade_payables`, `current_liabilities`, `borrowings_current`, `borrowings_non_current`, `non_current_liabilities`, `total_liabilities`, `net_current_assets`, `net_assets`, `share_capital`, `retained_earnings`, `total_equity` |
-| Cash flow | `cash_from_operations`, `capex`, `cash_from_investing`, `cash_from_financing`, `net_change_in_cash`, `opening_cash`, `closing_cash` |
-| KPI | `customer_accounts`, `employees` |
+| Profit and loss | `turnover` (Turnover), `cost_of_sales`, `gross_profit`, `distribution_costs`, `administrative_expenses`, `other_operating_income`, `operating_profit` (Group operating loss; Operating Profit / (Loss)), `exceptional_items`, `other_gains_losses`, `profit_before_interest` (Loss before interest), `interest_payable` (Interest payable and similar expenses), `profit_before_tax` (Loss before taxation), `tax` (Tax on loss; Tax expense), `profit_for_period` (Loss for the financial year; Loss for the period; Profit / (Loss) After Tax), `fx_on_net_investment`, `total_comprehensive_income` |
+| Balance sheet | `intangible_assets`, `goodwill`, `development_costs`, `tangible_assets`, `investments` (company), `fixed_assets`, `debtors`, `trade_debtors`, `cash` (Cash and cash equivalents), `creditors_within_one_year` (Creditors: amounts falling due within one year), `contingent_consideration`, `net_current_assets`, `total_assets_less_current_liabilities`, `creditors_after_one_year`, `provisions`, `net_assets` (Net Assets/(Liabilities)), `share_capital`, `share_premium`, `retained_earnings`, `equity` (Equity attributable to owners of the company) |
+| Cash flow | `depreciation`, `amortisation`, `cash_generated_from_operations`, `interest_paid`, `tax_paid`, `net_cash_operating`, `payments_intangible_assets`, `payments_tangible_assets`, `net_cash_investing`, `issue_of_shares`, `new_loans`, `loan_repayments` (Repayment of short term loan; Receipt / (Repayment) of loans), `net_cash_financing`, `net_change_in_cash`, `opening_cash`, `closing_cash` |
+| KPI | `customer_accounts`, `customers_enterprise`, `customers_independent`, `customers_rd`, `revenue_share_enterprise`, `revenue_share_independent`, `revenue_share_rd` (`percent`), `bank_debt`, `era_clients` |
 
-`ebitda_as_reported` is stored only when a document prints it. 005 computes EBITDA itself and compares the two.
+- **The label table** (`app/domain/line_item_labels.yaml`) maps each normalised printed label to a `line_item` and a **sign rule** (`as_printed`, `cost` or `loss`, per AC-6). It is seeded from the labels above and grows only through reviewed commits (AC-7, check 4).
+- **Ambiguous labels are mapped by context.** "Fixed Assets" is both a section heading and a subtotal; it maps only when the row has values. "Exceptional items" appears twice in the FY2026 cash flow, with opposite signs (add-back and payment); the label table maps it in the cash flow to `other`, so it's kept for review but never compared.
+- **What metrics can rely on (for spec 005):**
+  - three financial years (FY2024–FY2026) and two half-years (H1 FY2025, H1 FY2026) of turnover, gross profit, operating result and cash;
+  - debt service: `interest_paid` and `loan_repayments`, so DSCR is computable. EBITDA is negative, so 005 shows it as "not meaningful", with the reason;
+  - customer and channel KPIs for FY2025 only;
+  - nothing monthly, so MoM is "not disclosed";
+  - no bookings (the H1 "pipeline" figure is not bookings).
 
 ### 4. LLM calls
 
@@ -182,6 +210,7 @@ erDiagram
 - Prompts live in `app/llm/prompts/{ocr,classify,extract}.py` as versioned constants (`EXTRACT_PROMPT_VERSION = "1"`). The system prompt and line-item list come first, so prompt caching applies.
 - `AnthropicLLMClient` implements `LLMClient.complete(prompt, *, schema)` with `messages.parse(output_format=schema)`. It sets `max_retries=3`, a timeout from settings, and an explicit effort setting. It checks `stop_reason`, records `response.model`, and doesn't send `fallbacks` (ADR-0010).
 - **Statement page selection** (rules in code, tested, no LLM call):
+  - When the catalogue lists a document's `statements` with page numbers (the two audited scans, after the 3 Dec reading pass), those pages are used, with each statement's basis. The rules below apply only to documents without a list.
   - A statement **starts** on a page whose text matches a statement heading ("statement of financial position", "balance sheet", "cash flow", "profit and loss", "income statement", "statement of comprehensive income").
   - It **continues** onto each following page until one of these happens: the next page starts another statement heading; the next page has no numeric table lines (fewer than 3 lines ending in a number); or 4 pages have been taken. This catches statements that run over without repeating their heading.
   - Press releases send their highlight and financial-table pages.

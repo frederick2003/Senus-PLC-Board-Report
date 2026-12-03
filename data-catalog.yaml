@@ -80,6 +80,14 @@ entities:
     role: subsidiary, acquired 2025-11-14
 
 periods:
+  # FY2024 and H1 FY2025 appear only as comparatives (FY2025 accounts, Information Document; H1
+  # FY2026 release). They were added on 3 Dec 2026 after reading the documents (spec 004).
+  - id: FY2024
+    start: 2023-07-01
+    end: 2024-06-30
+  - id: H1 FY2025
+    start: 2024-07-01
+    end: 2024-12-31
   - id: FY2025
     start: 2024-07-01
     end: 2025-06-30
@@ -113,19 +121,29 @@ documents:
     title: Annual Report and Consolidated Financial Statements, FY2026
     issued: 2026-10-28
     entity: senus-plc
-    basis: consolidated
+    basis: mixed
+    statements:
+      - {name: Consolidated Profit and Loss Account, page: 11, basis: consolidated}
+      - {name: Consolidated Statement of Comprehensive Income, page: 12, basis: consolidated}
+      - {name: Consolidated Balance Sheet, page: 13, basis: consolidated}
+      - {name: Company Balance Sheet, page: 14, basis: company}
+      - {name: Consolidated Statement of Changes in Equity, page: 15, basis: consolidated}
+      - {name: Company Statement of Changes in Equity, page: 16, basis: company}
+      - {name: Consolidated Statement of Cash Flows, page: 17, basis: consolidated}
     period: FY2026
-    unit: null
-    audited: null
+    unit: EUR
+    audited: true
     status: final
     financial_data: primary
     notes: >-
-      Scanned: no text layer, so the unit, the audit opinion and the statement list couldn't be
-      read yet (check on OCR). `basis` is the title's; Irish statutory accounts usually also hold
-      a company balance sheet, in which case it becomes `mixed` with `statements`.
-      `issued` is the date of the publication release (fy2026-annual-report-publication-pr). This is
-      the final FY2026 source. It outranks the unaudited preliminary results once its audit
-      opinion is confirmed on OCR (precedence rule 3); until then `audited` is null.
+      Scanned: no text layer. Read by eye on 3 Dec 2026 (rendered pages): the contents page (p2)
+      gives the statement list above; the Independent Auditor's Report (pp8-9) gives an unmodified
+      opinion under FRS 102 and the Companies Act 2014, with no material uncertainty on going
+      concern, so `audited: true` and precedence rule 3 applies. Tables are in whole euro, with
+      negatives in brackets and FY2025 comparatives. FRS 102 format: "Turnover", "Debtors",
+      "Creditors: amounts falling due within one year", "Net Assets". The statements match the
+      FY2026 preliminary results line for line. `issued` is the date of the publication release
+      (fy2026-annual-report-publication-pr).
 
   - id: fy2025-consolidated-financial-statements
     path: Documents/2025/ADF-Farm-Solutions-Consolidated-Financial-Statements-30-June-2025.pdf
@@ -139,9 +157,16 @@ documents:
     issued: null
     entity: senus-plc
     name_on_document: ADF Farm Solutions Limited
-    basis: consolidated
+    basis: mixed
+    statements:
+      - {name: Consolidated Profit and Loss Account, page: 10, basis: consolidated}
+      - {name: Consolidated Balance Sheet, page: 11, basis: consolidated}
+      - {name: Company Balance Sheet, page: 12, basis: company}
+      - {name: Consolidated Statement of Changes in Equity, page: 13, basis: consolidated}
+      - {name: Company Statement of Changes in Equity, page: 14, basis: company}
+      - {name: Consolidated Statement of Cash Flows, page: 15, basis: consolidated}
     period: FY2025
-    unit: null
+    unit: EUR
     audited: true
     status: final
     financial_data: primary
@@ -149,8 +174,9 @@ documents:
       `audited: true` on outside evidence, not the scan itself: the 2026 AGM circular presents
       these statements "together with the reports of the directors and the auditors thereon", and
       the FY2026 prelim labels its FY2025 comparatives "Audited".
-      Scanned: no text layer, so the statement list is unread; `basis` is the title's and may become
-      `mixed` after OCR, as for the FY2026 annual report. It is the group's own FY2025 accounts
+      Scanned: no text layer. Read by eye on 3 Dec 2026: the contents page (p2) gives the
+      statement list above, with an Independent Auditor's Report on pp7-8. The P&L (p10) is in whole
+      euro with FY2024 comparatives (turnover 688,317). It is the group's own FY2025 accounts
       under its former name, appended
       to the Information Document (§3). Cross-check: FY2025 turnover 836,991 in the Information
       Document and as the audited comparative in the FY2026 preliminary results.
@@ -526,8 +552,8 @@ precedence:
   - rule: 3
     title: Audited and final beats unaudited and preliminary for the same period.
     detail: >-
-      FY2026: fy2026-annual-report wins over fy2026-preliminary-results-pr (FY2026 unaudited) once
-      the annual report is OCR'd and its audit opinion confirmed. FY2025:
+      FY2026: fy2026-annual-report wins over fy2026-preliminary-results-pr (FY2026 unaudited). Its
+      unmodified audit opinion was confirmed on 3 Dec 2026, and the two documents' statements agree. FY2025:
       fy2025-consolidated-financial-statements wins (audited, per the AGM circular and the prelim),
       cross-checked against the Information Document
       summary and the prelim's audited FY2025 comparatives.
