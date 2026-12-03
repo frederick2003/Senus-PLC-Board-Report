@@ -196,14 +196,20 @@ documents:
     basis: company
     period: null
     as_at: 2025-12-08
-    unit: null
+    statements:
+      - {name: Balance Sheet, page: 6, basis: company}
+      - {name: Statement of Changes in Equity, page: 7, basis: company}
+    unit: EUR
     audited: null
     status: final
     financial_data: primary
     notes: >-
       Scanned: no text layer. Company-only balance sheet prepared for the re-registration as a PLC
       under Part 20 of the Companies Act 2014 (Information Document §3). It falls inside H1 FY2026
-      but is not an interim period statement.
+      but is not an interim period statement. Read by eye on 3 Dec 2026: the balance sheet (p6) is
+      one column (08 Dec 2025) in whole euro, with 13 labelled lines and no printed fixed-assets
+      subtotal. It carries an "Independent Auditor's Special Report to the Directors" (p5), a
+      re-registration report rather than a full audit opinion, so `audited` stays null.
 
   - id: information-document-2025-12
     path: Documents/2025/Senus-PLC-Information-Document-December-2025.pdf

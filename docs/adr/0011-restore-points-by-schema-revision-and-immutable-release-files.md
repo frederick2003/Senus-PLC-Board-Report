@@ -30,7 +30,8 @@ Accepted ADRs are immutable (ADR-0001), so this ADR replaces those details. ADR-
    - `--rollback <sha> --restore` restores the **newest dump tagged with that SHA's revision** into a **recreated** database (`DROP DATABASE` and `CREATE DATABASE`, then `pg_restore`). It does this whenever `--restore` is given, and fails before any change if no such dump exists.
    - A rollback across a migration without `--restore` stops before any change.
 3. **Release files are immutable per SHA.** At release, `deploy.sh` uploads the compose files, the Caddyfile and the scripts from a clean checkout at that SHA to `releases/<sha>/`, only if absent. A rollback reads `releases/<sha>/` and stops if it's missing. `releases/` never expires.
-4. **The instance role** gains read-only `s3:GetObject` on `releases/*` (and the matching `s3:ListBucket` prefix). The other ADR-0009 permissions are unchanged.
+4. **Release attempts are serialised on the instance.** The whole of an attempt (dump, migration, restore, start) runs under an exclusive `flock` on `/opt/senus/deploy.lock`. A second attempt that finds it held stops before touching any container. A timed-out deploy is never retried automatically. So no other attempt can restart writers between a dump and its migration. If the dump or its upload fails, the previous release is restarted before the attempt exits.
+5. **The instance role** gains read-only `s3:GetObject` on `releases/*` (and the matching `s3:ListBucket` prefix). The other ADR-0009 permissions are unchanged.
 
 ## Consequences
 

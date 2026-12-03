@@ -200,6 +200,7 @@ sequenceDiagram
 - **Restore points:** `backups/pre-deploy/<utc-timestamp>-<db-revision>.dump`. Each also carries object metadata (`alembic-revision`, `from-sha`, `to-sha`). A unique key per attempt means a re-release after a rollback gets a fresh dump that includes data written in between. Nothing is ever overwritten, so no conditional put is needed. The dump is written to a local file and uploaded only after `pg_dump` exits 0, so a partial dump never becomes a restore point.
 - **Choosing a restore point:** the newest dump whose `alembic-revision` equals the target SHA's head. This holds across any number of non-migrating releases in between (for example, rolling back from C to A when only B migrated).
 - **Restoring into a clean database:** `DROP DATABASE` and `CREATE DATABASE`, then `pg_restore` into the empty database. Tables created by the newer migration can't survive the rollback, so re-releasing it later works. The dump includes `CREATE EXTENSION vector`.
+- **One release attempt at a time.** `remote-apply.sh` holds an exclusive `flock` on `/opt/senus/deploy.lock` from start to finish, covering the dump, migration, restore and start. A second attempt that finds the lock held exits at once (exit 9), before touching any container, so overlapping attempts can never restart writers between another attempt's dump and its migration. If the SSM command times out, `deploy.sh` exits 4 and **never retries on its own**. The runbook says to check `release.json` and the lock before re-running.
 - `remote-apply.sh` is idempotent: re-running a SHA whose revision matches the database neither dumps nor restores, unless `--restore` is given.
 - **Release files are immutable per SHA.** `releases/<sha>/` is written once, from a checkout at that SHA, during its release. A rollback reads that SHA's own files, so older images never start with newer configuration. `releases/` therefore has **no expiry** (Design §2's lifecycle is corrected).
 - **Writers are stopped for a migrating start.** `api` and `web` are stopped before the dump and stay stopped until the new release starts, so the restore point really is the state before the migration. The cost is a short outage (the dump takes seconds at this data size), which is acceptable for manual deploys.
@@ -211,7 +212,8 @@ sequenceDiagram
 | --- | --- |
 | A guard fails (dirty tree, wrong `HEAD`) | Exit 2 before any AWS call, with the reason |
 | Image missing on rollback | Exit 3, naming the missing tag; nothing changes |
-| `pg_dump` fails before a migrating start | Exit 6; nothing is uploaded and the old containers keep running |
+| `pg_dump` or its upload fails before a migrating start | Nothing is uploaded and nothing migrates. `remote-apply.sh` **restarts the previous release** (`release.json`'s deployed SHA, using its own release files) and confirms it's healthy, then exits 6 |
+| Another release attempt holds the lock | Exit 9 before any change |
 | Rollback across a migration without `--restore` | Exit 7 before any change, naming the revisions and the dump it would use |
 | No dump at the target's revision | Exit 8 before any change |
 | SSM command fails or times out (10 min) | Exit 4, printing the command's stderr from SSM |
