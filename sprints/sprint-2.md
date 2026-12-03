@@ -37,8 +37,8 @@ Re-scoped 3 Dec. Order for the rest of the week: decisions first, because specs 
 | 003 | Deploy skeleton: `spec.md` **approved** | Spec | Project 003 | **Approved** 3 Dec (PR #41) |
 | 004 | Extraction pipeline (ingestion, parsing and extraction merged): `spec.md` **approved** | Spec | Project 004 | **Approved** 3 Dec (PR #41) |
 | B-1 | Flaky `app/error.test.tsx` under host load | Bug | SEN-44 | Not started |
-| C-2 | Docs skeletons (`assumptions`, `validation`, `metrics`) | Chore | SEN-21 | Partly done |
-| C-5 | Gitignore the local `.claude/` folder | Chore | SEN-42 | Not started |
+| C-2 | Docs skeletons (`assumptions`, `validation`, `metrics`) | Chore | SEN-21 | In review |
+| C-5 | Gitignore the local `.claude/` folder | Chore | SEN-42 | In review |
 
 **Moved:** ADR-0006 (SEN-25) → Sprint 4 with spec 006, since only Q&A needs embeddings. The old stretch items ADR-0003 and ADR-0004 are now committed; "004 T1" is replaced by the item below.
 
