@@ -95,8 +95,28 @@ cd frontend && pnpm gen:api    # writes lib/api/schema.d.ts from http://localhos
 
 To read from another backend, set `API_BASE_URL` first (`API_BASE_URL=http://127.0.0.1:18000 pnpm gen:api`). Commit the regenerated file and never edit it by hand.
 
+## CI (Jenkins)
+
+Every push and PR is built by a local Jenkins in Docker, and the result shows on the PR as the required `Jenkins` check (spec 002, ADR-0002). The stages run the same scripts as section 2: backend and frontend gates in parallel, then the image builds, then E2E.
+
+1. **First time only:** create the GitHub App, the webhook secret and the smee channel by following [`docs/runbooks/jenkins-github-app.md`](docs/runbooks/jenkins-github-app.md). It ends with Jenkins started and a test delivery received.
+2. **Start and stop:**
+
+   ```bash
+   docker compose -f ci/jenkins/docker-compose.yml up -d --build --wait   # http://127.0.0.1:8080
+   docker compose -f ci/jenkins/docker-compose.yml down
+   ```
+
+   Sign in as `admin`, with the password from `ci/jenkins/secrets/admin-password`. Don't run `up --build` while a build is running.
+3. **A red check** names the failing stage. **Details** opens the build, with its test reports, coverage and console.
+4. **A missing or stuck check:** start Jenkins if it was down; otherwise use **Scan Multibranch Pipeline Now**, a webhook redelivery, or **Build Now**.
+
+The full runbook, covering recovery, the founder-only CI bypass, disk pruning and reviews, is [`docs/runbooks/ci.md`](docs/runbooks/ci.md).
+
 ## Project docs
 
 - [`CLAUDE.md`](CLAUDE.md): architecture, principles and workflow. Also `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
 - [`specs/`](specs/): requirements, design and tasks for each feature (one `spec.md` from spec 003 on).
 - [`docs/ai-workflow.md`](docs/ai-workflow.md): how AI tools were used to build this.
+- [`docs/runbooks/`](docs/runbooks/): CI and Jenkins operations.
+- [`docs/assumptions.md`](docs/assumptions.md), [`docs/validation.md`](docs/validation.md), [`docs/metrics.md`](docs/metrics.md): what is assumed, how outputs were checked, and how each metric is defined.
