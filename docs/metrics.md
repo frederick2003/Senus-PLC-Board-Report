@@ -31,7 +31,7 @@ Every metric the Board Report shows: its definition, its formula over canonical 
 | --- | --- | --- | --- |
 | Gross margin | `gross_profit / turnover` | all | computable |
 | Operating margin | `operating_profit / turnover` | all | computable |
-| EBITDA | `operating_profit − depreciation − amortisation` (both stored negative) | years with a cash-flow statement | computable |
+| EBITDA | `operating_profit + depreciation + amortisation` (the cash flow's add-backs, stored positive) | years with a cash-flow statement | computable |
 | EBITDA margin | `EBITDA / turnover` | as EBITDA | computable |
 | Cost breakdown | `cost_of_sales`, `administrative_expenses`, `distribution_costs` as shares of `turnover` | all | computable |
 
@@ -47,7 +47,7 @@ Every metric the Board Report shows: its definition, its formula over canonical 
 
 | Metric | Formula (draft) | Periods | Status |
 | --- | --- | --- | --- |
-| DSCR | `EBITDA / (interest_paid + loan_repayments)` (gross repayments only) | FY2025, FY2026 | not meaningful while EBITDA is negative (ND-5); H1 FY2026 not disclosed (ND-4) |
+| DSCR | `EBITDA / −(interest_paid + loan_repayments)` (gross repayments only; both are outflows, stored negative) | FY2025, FY2026 | not meaningful while EBITDA is negative (ND-5); H1 FY2026 not disclosed (ND-4) |
 | Net debt | borrowings − `cash` | where borrowings are printed | to be confirmed in 005 |
 
 ## Returns

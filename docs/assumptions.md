@@ -24,7 +24,7 @@ Every assumption the platform makes, and every metric it can't compute at the di
 
 ## Extraction limits
 
-- **A-8: A value's column can't always be proved.** Where a page keeps its row layout (text-layer rows, OCR'd tables), code checks that each value sits in its period's column. Where the layout is lost (e.g. the FY2026 preliminary results' company balance sheet, p10), the fact is loaded with `column_checked = false`. A value from the wrong column there is caught indirectly, by the accounting checks and by the next year's printed comparatives. *Source:* spec 004 AC-7.
+- **A-8: A value's column can't always be proved.** Where a page keeps its row layout (text-layer rows, OCR'd tables), code checks that each value sits in its period's column. Where the layout is lost (e.g. the FY2026 preliminary results' company balance sheet, p10), the fact is loaded with `column_checked = false`. Two checks are **partial safeguards only**. The accounting checks can still pass if a whole statement's values sit in the wrong column. The next year's printed comparatives may not be published yet. So every fact with `column_checked = false` is listed by `app.cli report` for **manual verification** against the page, and the result is recorded in `docs/validation.md`. *Source:* spec 004 AC-7.
 
 ## Not disclosed
 
