@@ -63,7 +63,8 @@ The decisions this builds on:
 
 - **AC-4:** Classification comes from the catalogue for catalogued documents (deterministic, no LLM). An uploaded document not in the catalogue is classified by a schema-constrained call, stored with its confidence, and raises a `classification_unverified` finding. *Verify:* unit and integration tests.
 - **AC-5:** Extraction returns, for each figure, the following fields, validated against the Pydantic schema: `line_item` (from the canonical list, or `other` with its printed label), `period`, `entity` and `basis` (as printed), `label_as_printed` (the row label exactly as printed), `period_as_printed` (the column or heading text that names the period, e.g. `30 June 2025` or `6 months to 31 Dec 2025`), `value_as_printed` (the exact characters), `scale_as_printed` (`units`, `thousands` or `millions`), `page`, `snippet` (verbatim) and `confidence`. **The model never returns a computed or converted number.** *Verify:* the schema in `app/llm/schemas/`; a prompt review checklist in the PR; a test that the schema has no numeric value field.
-- **AC-6:** **Code**, not the model, turns `value_as_printed` and `scale_as_printed` into an exact `Decimal` amount in EUR, in the canonical sign of its line item (Design §3):
+- **AC-6:** **Code**, not the model, turns `value_as_printed` and `scale_as_printed` into an exact `Decimal` value **in its line item's unit** (Design §3: `EUR`, `count` or `percent`), in the canonical sign of that line item:
+  - **units:** only `EUR` values take the euro scale (`thousands`, `millions`). A `count` must be a whole number (138). A `percent` is stored as printed (`69%` → 69). A value whose printed form doesn't fit its unit (e.g. `€138` for a count) becomes a `value_unparseable` finding;
   - brackets and a leading minus mean negative; thousands separators are removed; `-`, `—`, `nil` and `0` mean zero; scale multiplies as a `Decimal`;
   - an **unsigned** value takes its sign from the **label's sign rule** in the reviewed label table: `cost` (a cost or expense printed unsigned is stored negative), `loss` (a "loss" printed unsigned is stored negative), or `as_printed`. This covers H1's "Cost of sales 64,861" and "Group operating loss 483,753";
   - a string it can't parse becomes a `value_unparseable` finding, and no fact.
@@ -82,7 +83,7 @@ The decisions this builds on:
 **Validate**
 
 - **AC-8:** The accounting checks run on every document and period loaded, and store a finding (with the fact IDs used) when a check fails beyond a tolerance. The tolerance is the **sum of each operand's printing uncertainty**: half a unit for a whole-euro table value (€0.50), and **one full unit for a value printed to €k or €m**, because the highlights truncate rather than round (€1,000 for "€836k", €100 for "€289.9k"). A statement whose printed parts don't add up, but whose true values do, is therefore never flagged. The checks, in the FRS 102 layout (labelled lines only, since unlabelled subtotals aren't loaded):
-  - fixed assets + debtors + cash + creditors due within one year (negative) = total assets less current liabilities;
+  - fixed assets + **every labelled current-asset line in that statement** (debtors, cash, and stocks where printed) + creditors due within one year (negative) = total assets less current liabilities. If the statement has a current-asset line whose label is unmapped, the check is recorded as `not_run` with the reason, never as a failure;
   - total assets less current liabilities + creditors due after one year + provisions (both negative) = net assets;
   - net assets = equity attributable to owners (share capital + share premium + retained earnings);
   - statement subtotals (gross profit, operating profit, profit before tax, net current assets, net assets);
@@ -101,7 +102,7 @@ The decisions this builds on:
 
 **Quality**
 
-- **AC-14:** **An eval set** in `AI/evals/extraction/golden.yaml` holds hand-checked figures for the five primary-statement documents, at least 15 figures each: revenue, gross profit, operating profit, profit or loss, cash, total assets, net assets, and the key cash-flow lines. `python -m app.cli eval` reports, per document and overall:
+- **AC-14:** **An eval set** in `AI/evals/extraction/golden.yaml` holds hand-checked figures for the five primary-statement documents, at least 15 figures each, **all printed line items from Design §3** (nothing derived): turnover, gross profit, operating result, profit or loss for the period, cash, total assets less current liabilities, net assets, equity, and the key cash-flow lines (net cash from operating, investing and financing activities; closing cash). Derived totals, such as total assets, are evaluated with the metrics in spec 005, not here. `python -m app.cli eval` reports, per document and overall:
   - recall: golden figures found;
   - exact-value accuracy: of those found, how many have the right value;
   - provenance pass rate.
@@ -172,7 +173,7 @@ erDiagram
 ```
 
 - `facts.value` is `NUMERIC(20,4)`; `unit` is `EUR`, `count` or `percent`. No floats anywhere (CLAUDE.md §3).
-- `findings.status` is `passed` or `failed`. `severity` is `error`, `warning` or `info`. `details` holds fact IDs and expected and actual values as strings.
+- `findings.status` is `passed`, `failed` or `not_run`. `severity` is `error`, `warning` or `info`. `details` holds fact IDs and expected and actual values as strings.
 - Constraints:
   - a unique partial index on `facts (line_item, period_id, entity_id, basis) WHERE is_preferred`, plus a check that `is_preferred` is false when `line_item = 'other'`;
   - `document_pages` has primary key `(document_id, page_no)`;
@@ -186,15 +187,17 @@ Built from the labels printed in the five primary-statement documents (FRS 102 l
 | Statement | Code (example printed labels) |
 | --- | --- |
 | Profit and loss | `turnover` (Turnover), `cost_of_sales`, `gross_profit`, `distribution_costs`, `administrative_expenses`, `other_operating_income`, `operating_profit` (Group operating loss; Operating Profit / (Loss)), `exceptional_items`, `other_gains_losses`, `profit_before_interest` (Loss before interest), `interest_payable` (Interest payable and similar expenses), `profit_before_tax` (Loss before taxation), `tax` (Tax on loss; Tax expense), `profit_for_period` (Loss for the financial year; Loss for the period; Profit / (Loss) After Tax), `fx_on_net_investment`, `total_comprehensive_income` |
-| Balance sheet | `intangible_assets`, `goodwill`, `development_costs`, `tangible_assets`, `investments` (company), `fixed_assets`, `debtors`, `trade_debtors`, `cash` (Cash and cash equivalents), `creditors_within_one_year` (Creditors: amounts falling due within one year), `contingent_consideration`, `net_current_assets`, `total_assets_less_current_liabilities`, `creditors_after_one_year`, `provisions`, `net_assets` (Net Assets/(Liabilities)), `share_capital`, `share_premium`, `retained_earnings`, `equity` (Equity attributable to owners of the company) |
-| Cash flow | `depreciation`, `amortisation`, `cash_generated_from_operations`, `interest_paid`, `tax_paid`, `net_cash_operating`, `payments_intangible_assets`, `payments_tangible_assets`, `net_cash_investing`, `issue_of_shares`, `new_loans`, `loan_repayments` (Repayment of short term loan; Receipt / (Repayment) of loans), `net_cash_financing`, `net_change_in_cash`, `opening_cash`, `closing_cash` |
-| KPI | `customer_accounts`, `customers_enterprise`, `customers_independent`, `customers_rd`, `revenue_share_enterprise`, `revenue_share_independent`, `revenue_share_rd` (`percent`), `bank_debt`, `era_clients` |
+| Balance sheet | `stocks`, `intangible_assets`, `goodwill`, `development_costs`, `tangible_assets`, `investments` (company), `fixed_assets`, `debtors`, `trade_debtors`, `cash` (Cash and cash equivalents), `creditors_within_one_year` (Creditors: amounts falling due within one year), `contingent_consideration`, `net_current_assets`, `total_assets_less_current_liabilities`, `creditors_after_one_year`, `provisions`, `net_assets` (Net Assets/(Liabilities)), `share_capital`, `share_premium`, `retained_earnings`, `equity` (Equity attributable to owners of the company) |
+| Cash flow | `depreciation`, `amortisation`, `cash_generated_from_operations`, `interest_paid`, `tax_paid`, `net_cash_operating`, `payments_intangible_assets`, `payments_tangible_assets`, `net_cash_investing`, `issue_of_shares`, `new_loans` (New long term loan), `loan_repayments` (**gross** repayments only: Repayment of short term loan), `net_loan_movement` (Receipt / (Repayment) of loans: borrowing and repayment netted, so never treated as repayments), `net_cash_financing`, `net_change_in_cash`, `opening_cash`, `closing_cash` |
+| KPI (unit `count` unless noted) | `customer_accounts`, `customers_enterprise`, `customers_independent`, `customers_rd`, `revenue_share_enterprise`, `revenue_share_independent`, `revenue_share_rd` (`percent`), `bank_debt` (`EUR`), `era_clients` |
+
+Every line item declares its unit in `app/domain/line_items.py`: `EUR` for all statement lines, and as shown for KPIs. AC-6 converts by that unit.
 
 - **The label table** (`app/domain/line_item_labels.yaml`) maps each normalised printed label to a `line_item` and a **sign rule** (`as_printed`, `cost` or `loss`, per AC-6). It is seeded from the labels above and grows only through reviewed commits (AC-7, check 4).
 - **Ambiguous labels are mapped by context.** "Fixed Assets" is both a section heading and a subtotal; it maps only when the row has values. "Exceptional items" appears twice in the FY2026 cash flow, with opposite signs (add-back and payment); the label table maps it in the cash flow to `other`, so it's kept for review but never compared.
 - **What metrics can rely on (for spec 005):**
   - three financial years (FY2024–FY2026) and two half-years (H1 FY2025, H1 FY2026) of turnover, gross profit, operating result and cash;
-  - debt service: `interest_paid` and `loan_repayments`, so DSCR is computable. EBITDA is negative, so 005 shows it as "not meaningful", with the reason;
+  - debt service: `interest_paid` plus **gross** `loan_repayments`, which are printed for FY2025 and FY2026, so DSCR is computable for those years. EBITDA is negative, so 005 shows it as "not meaningful", with the reason. H1 FY2026 prints only a net loan movement, so its debt service is "not disclosed", never inferred;
   - customer and channel KPIs for FY2025 only;
   - nothing monthly, so MoM is "not disclosed";
   - no bookings (the H1 "pipeline" figure is not bookings).
