@@ -33,15 +33,18 @@ We will run extraction **in the API process**, through a small runner owned by t
   - `id` and `document_id`;
   - `status`: `queued` → `running` → `succeeded` / `failed` / `interrupted`;
   - `trigger` (`cli` or `upload`);
-  - `started_at`, `finished_at` and `heartbeat_at`;
+  - `owner` (`<hostname>:<pid>` of the process running it), `started_at`, `finished_at` and `heartbeat_at`;
   - `error` (a message, never document text);
   - reproducibility fields: the input SHA-256, prompt and schema versions, model IDs, and token and cost totals.
-- **Runner:** an `ExtractionRunner` started in the FastAPI lifespan holds an `asyncio.Queue` and **one worker task (concurrency 1)**. This bounds API spend and rate-limit pressure, and keeps CPU contention with requests low.
+- **One run at a time, across every process.** Before a run starts, its process takes a Postgres **session-level advisory lock** (`pg_try_advisory_lock` on one fixed key) on a dedicated connection held for the whole run. The lock lives in Postgres, so it covers the API and CLI processes alike. Postgres releases it automatically when that connection closes, so a crashed process can't leave it stuck. This bounds API spend and rate-limit pressure, and keeps CPU contention with requests low.
+  - **A second API (upload) run waits.** It stays `queued`, and the runner retries the lock every few seconds.
+  - **A second CLI run is refused.** It exits non-zero with "another extraction run is active (run `<id>`, owner `<owner>`)" and creates no run row.
+- **Runner:** an `ExtractionRunner` started in the FastAPI lifespan holds an `asyncio.Queue` and one worker task.
   - `POST /documents` (admin) stores the file, creates a `queued` run, enqueues it and returns `202` with the run ID. The UI polls `GET /runs/{id}`.
   - CPU-heavy parsing (`pypdf`, rasterising pages) runs in a thread (`asyncio.to_thread`) so the event loop keeps serving requests.
   - Each stage updates `heartbeat_at`.
 - **CLI:** `python -m app.cli extract …` calls the **same service function** directly, in its own process (locally, or `docker compose exec api` on EC2), creating a run row with `trigger = cli`. There is no second code path.
-- **Recovery:** on start-up, runs left `queued` or `running` from a previous process are marked `interrupted`. They are re-run explicitly (CLI or UI); they are not retried automatically, so a crash loop can't keep spending tokens.
+- **Recovery:** on start-up, the API marks a `running` row `interrupted` **only if it can take the advisory lock**, which proves no live process (API or CLI) still holds the run. It then releases the lock. If the lock is held, for example by a CLI run that is still going, the row is left alone. `queued` rows left by a previous API process are marked `interrupted` too, since their in-memory queue is gone. Interrupted runs are re-run explicitly (CLI or UI); they are not retried automatically, so a crash loop can't keep spending tokens. `owner` and `heartbeat_at` are for diagnosis, not for deciding liveness.
 - **Idempotency:** re-running a document creates a new run. `load` replaces that document's facts and findings in one transaction, keyed by document and run, so a re-run never duplicates facts. Each fact keeps the run ID that produced it (CLAUDE.md §2.1).
 - **Retries:** API calls retry through the SDK's bounded retries (ADR-0010). A run that still fails is marked `failed` with its error stored and shown, never dropped.
 
@@ -53,6 +56,7 @@ We will run extraction **in the API process**, through a small runner owned by t
   - The run table doubles as the extraction audit log the README and the validation write-up need.
 - **Accepted risks:**
   - **A deploy or crash interrupts an in-flight run.** It is marked `interrupted` and re-run by hand. Deploys are rare and manual (ADR-0009).
-  - **A heavy run can slow API responses.** This is mitigated by concurrency 1 and running parsing in threads.
-- **Follow-up:** spec 004 implements the table and migration, the runner, the upload endpoint, the CLI command and the start-up recovery, with integration tests on real Postgres.
+  - **A heavy run can slow API responses.** This is mitigated by running one extraction at a time and parsing in threads.
+  - **Only one extraction runs at a time**, so an upload during a long CLI run waits. With 18 documents this is minutes, not hours.
+- **Follow-up:** spec 004 implements the table and migration, the advisory lock, the runner, the upload endpoint, the CLI command and the start-up recovery, with integration tests on real Postgres. These include: a CLI run while an upload run holds the lock is refused; and recovery leaves a row alone while another connection holds the lock.
 - **Revisit** if API latency suffers during runs, or if there is more than one API process. Then move the same runner into a `worker` compose service that claims queued runs with `SKIP LOCKED`. The run table and service function stay as they are.

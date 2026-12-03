@@ -34,7 +34,7 @@ We will call Claude through the **Anthropic API** using the official **`anthropi
   - `LLM_EXTRACTION_MODEL = claude-sonnet-5-5` ($2 / $10 per million input / output tokens): classification and statement extraction.
   - `LLM_REASONING_MODEL = claude-opus-5-5` ($4 / $20): hard pages (vision OCR of scans, if the eval shows Sonnet falls short), commentary and Q&A.
   - Spec 004's eval set confirms or changes the split; any change is a settings change. Prices are from the Anthropic pricing page as of Nov 2026.
-- **Structured output:** extraction calls use **structured outputs**, through the SDK's `messages.parse()` with the Pydantic schema as `output_config.format`. The response is validated against the same Pydantic model before use. A validation failure is a handled, stored error (CLAUDE.md §2.3).
+- **Structured output:** extraction calls use **structured outputs**, through the SDK's `messages.parse()` with the Pydantic model as `output_format` (the SDK sends the generated schema as `output_config.format`). The response is validated against the same Pydantic model before use. A validation failure is a handled, stored error (CLAUDE.md §2.3).
 - **Provenance comes from our schema, not from API citations.** The API's citations feature can't be combined with structured outputs. So each extracted figure carries the **page number** and the **verbatim snippet** it was read from as schema fields. Code then checks that the snippet occurs on that page of the parsed text. For scans, it checks the page's OCR text, which is also stored. A figure that fails the check is flagged as a validation finding, not loaded silently.
 - **Documents:** text-layer PDFs are sent as extracted page text, to keep tokens and cost down. The four scans are sent as **PDF document blocks** (base64, within the API's 32 MB and 600-page limits) or as page images, so Claude's vision reads them. Spec 004 picks per document. The model is never asked to compute anything (CLAUDE.md §2.2).
 - **Thinking and effort:** both models run adaptive thinking (Opus 5.5 can't disable it). Effort is set explicitly per call in settings, starting at `medium` for extraction and `high` for commentary. The eval tunes it.
@@ -42,10 +42,11 @@ We will call Claude through the **Anthropic API** using the official **`anthropi
   - SDK retries: `max_retries = 3` (the SDK retries 408, 409, 429, 5xx and connection errors).
   - A per-call timeout from settings.
   - Long or large calls use streaming with the SDK's final-message helper, so they don't hit HTTP timeouts.
-  - `stop_reason` is checked before content is read. A `refusal` or `max_tokens` stop is a handled failure, and the server-side refusal fallback (`fallbacks: "default"`) is enabled.
+  - `stop_reason` is checked before content is read. A `refusal` or `max_tokens` stop is a **handled failure**: stored on the run and shown, never dropped.
+  - **No server-side refusal fallback.** `fallbacks` is not sent, so a refusal never routes to a model that wasn't evaluated. Every stored output (facts, commentary, answers) records the model that **actually served it**, taken from the response's `model` field, not from settings.
 - **Cost controls:**
   - The system prompt and schemas are stable and come first, so prompt caching applies on repeated runs.
-  - Full-corpus re-runs that don't need an answer straight away may use the **Message Batches API** (50% cheaper).
+  - Full-corpus re-runs that don't need an answer straight away may use the **Message Batches API** (50% cheaper). Batch items are the same requests, without streaming (batches don't allow it, nor `fallbacks`, which we don't send anyway). Refused or errored batch items are handled like any other failed call.
   - The API key has a **monthly spend limit** in the Anthropic Console (SEN-28).
   - Every call logs `model`, `input_tokens`, `output_tokens`, the cache-read tokens and `duration_ms`. Prompts and document text are never logged (CLAUDE.md §12).
 - **Key handling:** `ANTHROPIC_API_KEY` comes from `.env` locally and from SSM Parameter Store (`/senus/prod/anthropic-api-key`) on EC2 (ADR-0009). It is never committed, logged, echoed or put in Linear.

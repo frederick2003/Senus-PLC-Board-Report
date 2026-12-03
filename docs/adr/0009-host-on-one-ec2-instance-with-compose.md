@@ -50,7 +50,10 @@ We will run prod on **one EC2 instance** that runs the same docker compose stack
   2. writes the prod env file from SSM;
   3. runs `docker compose up -d --wait`.
 
-  Alembic migrations run on API start-up (`RUN_MIGRATIONS=true`). The script then smoke-tests `https://<host>/`: spec 001's system-status page renders the API's `/health` result on the server, so one request checks Caddy, Next.js, FastAPI and the database. The script fails loudly if the page is down or reports the API unhealthy. Rolling back means re-running the script with the previous SHA.
+  Alembic migrations run on API start-up (`RUN_MIGRATIONS=true`). The script then smoke-tests `https://<host>/`: spec 001's system-status page renders the API's `/health` result on the server, so one request checks Caddy, Next.js, FastAPI and the database. The script fails loudly if the page is down or reports the API unhealthy.
+- **Rollback** depends on whether the release changed the schema:
+  - **No new migration:** re-run the script with the previous SHA.
+  - **New migration:** the previous image can't start against a newer schema, because its `alembic upgrade head` doesn't know the new revision and the entrypoint exits. So before any release that adds a migration, `deploy.sh` first takes a `pg_dump` to S3 (`backups/pre-deploy/<sha>.dump`). Rollback then restores that dump and deploys the previous SHA. Writes made between the deploy and the rollback are lost; for this app they are extraction runs, which can be re-run. Migrations are not written to be backward-compatible with the previous release, which is too much ceremony for one instance with manual deploys.
 - **Secrets:**
   - App secrets are SSM Parameter Store SecureStrings under `/senus/prod/`: `anthropic-api-key`, `jwt-secret` and `postgres-password`.
   - At deploy time they are written to a root-only (`0600`) env file on the instance, read by compose. Nothing secret is in the repo, in Terraform variables or in images.
@@ -62,8 +65,9 @@ We will run prod on **one EC2 instance** that runs the same docker compose stack
 - **Instance role permissions (least privilege, CLAUDE.md §12):**
   - read and write on its own bucket's `documents/` and `backups/` prefixes;
   - `ssm:GetParameter(s)` on `/senus/prod/*` and `kms:Decrypt` for those parameters;
+  - an **explicit deny** of `ssm:GetParameter`, `ssm:GetParameters` and `ssm:GetParametersByPath` on every parameter **except** `/senus/prod/*` (`NotResource`). The managed policy below allows those actions on `*`, and IAM allows are a union, so only a deny narrows them. Spec 003 verifies it: reading `/senus/prod/jwt-secret` succeeds, and reading any other parameter returns `AccessDenied`;
   - ECR pull on its two repositories;
-  - the managed `AmazonSSMManagedInstanceCore`.
+  - the managed `AmazonSSMManagedInstanceCore`, for Session Manager and the SSM agent.
 - **Cost (approximate, eu-west-1 on-demand, rechecked at `apply`):**
   - t3.medium: about $33 a month;
   - public IPv4: about $4;
@@ -83,6 +87,7 @@ We will run prod on **one EC2 instance** that runs the same docker compose stack
   - **A single point of failure.** An instance failure means downtime until it is re-created from Terraform and the latest dump restored. That is acceptable for a demo with no SLA.
   - **Deploys restart containers, with a few seconds of downtime.** They are manual and infrequent.
   - **Self-managed Postgres.** There is no point-in-time recovery, only nightly dumps. The source documents and the pipeline can rebuild the data.
+  - **A rollback across a migration restores the pre-deploy dump**, losing any writes made since that deploy.
   - **CD is a founder-run script, not a Jenkins stage.** The "Jenkins does CD" story in ADR-0002 is deferred. The script is versioned and idempotent, so moving it into a Jenkins stage later is mechanical.
 - **Changes elsewhere:**
   - ADR-0002's status becomes "Superseded in part by ADR-0007, ADR-0009".
