@@ -178,7 +178,7 @@ Evidence for every AC. "tasks.md T*n*" points to that task's *Check* notes, whic
 | AC-6 | T3: the GitHub App runbook followed once by the founder, start to finish (tasks.md T3) | ✅ |
 | AC-7 | T4: a push started its build **24 s** after it finished, relayed by smee. Deliveries with a wrong or missing `X-Hub-Signature-256` got **400** and started nothing; a correctly signed ping got 200 (tasks.md T4) | ✅ |
 | AC-8 | T4 and T6: the `Jenkins` check runs on every PR (in progress, success and failure, with a link to the build), e.g. PRs #31–#43 | ✅ |
-| AC-9 | Hourly scan configured (`periodicFolderTrigger('1h')`, T4). Recovery cases, on this PR (#44): (a) push while Jenkins is down, then start it: _pending_; (b) Scan Now: _pending_; (c) redelivery: _pending_; (d) Build Now re-publishes a check for an already-built head: PR-39 #1 (stranded by a restart) → #2 posted the check, 3 Dec | ⏳ |
+| AC-9 | Hourly scan configured (`periodicFolderTrigger('1h')`, T4). Recovery cases, on this PR (#44): (a) push while Jenkins is down, then start it: Jenkins stopped 11:43:31, `f84985b` pushed 11:43:40 (no `Jenkins` check), Jenkins started 11:44:54 without a rebuild, check posted automatically 11:45:00, build PR-44 #2 caused by `BranchIndexingCause`, green, 4 Dec; (b) Scan Now: _pending_; (c) redelivery: _pending_; (d) Build Now re-publishes a check for an already-built head: PR-39 #1 (stranded by a restart) → #2 posted the check, 3 Dec | ⏳ |
 | AC-10 | T4: `casc.yaml` and the job DSL trust only this repository's branches and PRs, not forks (tasks.md T4) | ✅ |
 | AC-11 | T6 (PR #31): declarative `Jenkinsfile`; each stage calls one `ci/scripts/*.sh` in a pinned image (tasks.md T6) | ✅ |
 | AC-12 | T6: Backend and Frontend run in parallel; test counts match a local run at the same commit (tasks.md T6) | ✅ |
@@ -189,7 +189,7 @@ Evidence for every AC. "tasks.md T*n*" points to that task's *Check* notes, whic
 | AC-17 | T8 (SEN-34): pre-publication audit clean, repo made public on 1 Dec. T9 (PR #35): ruleset applied; a red check is `BLOCKED`; bypass is admin-only, for PRs only (tasks.md T9) | ✅ |
 | AC-18 | T0 (PR #28) ADR-0007; T10 (this PR): `docs/runbooks/ci.md` §5 and `.github/pull_request_template.md`'s CI bypass section | ✅ |
 | AC-19 | T10 (this PR): the README CI section, CLAUDE.md §13 Jenkins commands, and `docs/ai-workflow.md` entries. The README's start command is the one used throughout T4–T11 | ✅ |
-| AC-20 | The full pipeline green on this PR (#44). Cold build (Docker build cache pruned first): _pending_; warm build: _pending_ (target under 15 min) | ⏳ |
+| AC-20 | The full pipeline green on this PR (#44). **Cold:** PR-44 #2 = **18 min 51 s**, after deleting all build cache (`docker builder prune -a`) and the project's stage and app images. Gates ~4.5 min, Images ~6.6 min (`senus-web` cold `next build` 5 min 11 s), E2E ~7 min. **Warm:** PR-44 #1 = **3 min 43 s**, against the 15-minute target. Both green, 4 Dec | ✅ |
 | NFR-1 | gitleaks in pre-commit on every commit; T8's full-history scan clean | ✅ |
 | NFR-2 | Jenkins LTS tag, plugins, agent and stage images all pinned (T1, T2, T6, T7) | ✅ |
 | NFR-3 | The same `ci/jenkins/` files on Windows Docker Desktop. A Linux host is checked when Jenkins moves to EC2, which ADR-0009 defers until after submission | ✅ (Windows); Linux deferred |
