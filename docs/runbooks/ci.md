@@ -22,6 +22,7 @@ docker compose -f ci/jenkins/docker-compose.yml logs -f controller     # or: age
 ```
 
 - **Before running `up --build`, check that no build is running** (Jenkins home page, *Build Executor Status*). `up --build` can recreate the controller, and a build that was starting then is stranded. Its log stops at `Obtained Jenkinsfile`, then ends with `Failed to load program`, and its check stays `queued`. That happened to PR-39 #1 on 3 Dec. Fix: abort the stranded build if it's still running, then **Build Now** on that job.
+- **Orphaned stage containers (SEN-57):** a build force-killed mid-stage, e.g. aborted by a newer push, can leave its stage container running. While no build runs, `docker ps` should show only `senus-ci-*` containers. Remove any other container that belongs to a finished build with `docker rm -f <name>`.
 - **Plugin or image updates:** change `ci/jenkins/controller/plugins.txt` or a Dockerfile in a PR. `bash ci/scripts/check-plugin-pins.sh` checks the pins. After it merges, run `up -d --build --wait` while idle.
 - **Adding, removing or renaming a job** in `ci/jenkins/controller/jobs/` needs a full reset: `down -v`, then `up`. That deletes build history (decision of 25 Nov, spec 002 design §4).
 - **After a restart**, Jenkins indexes branches and builds any head it hasn't built, so pushes made while it was down get their checks without a manual step.

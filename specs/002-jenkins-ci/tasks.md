@@ -413,7 +413,8 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - `docs/ai-workflow.md` entry.
 
   _ACs: AC-18, AC-19._ _Check:_ review; following the README CI section on a clean checkout brings Jenkins up.
-  - **Done, 4 Dec.** `docs/runbooks/ci.md` §1–§7, the PR template, the README CI section and the CLAUDE.md §13 commands. The README's start command (`up -d --build --wait`) and stop command are the ones used for every T4–T11 start, including after T11's full image deletion.
+  - **Done, 4 Dec.** `docs/runbooks/ci.md` §1–§7, the PR template, the README CI section and the CLAUDE.md §13 commands.
+  - **Clean-checkout check:** a fresh clone of this branch at `3eed710` (no secrets, no `.env`). Following the README CI section (step 1's secrets copied in, then step 2's command) brought Jenkins up in 157 s: controller and agent healthy, smee connected, anonymous 403, the `senus` job with 20 branch and PR jobs. The clone and its copied secrets were deleted afterwards. Details: `requirements.md` §Verification, AC-19.
   - Lessons from this sprint are written into the runbook: don't run `up --build` during a build (PR-39 #1 was stranded); list unresolved CodeRabbit threads directly.
 
 ## Track E: verification
