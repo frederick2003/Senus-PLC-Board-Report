@@ -8,7 +8,7 @@ import { defineConfig } from "vitest/config";
 // and failed the 5 s default. The per-test limit is a fast-feedback guard for local runs; in CI
 // the stage's own 10-minute timeout is the real bound. Capping workers stops this stage from
 // taking every CPU while the backend gate runs beside it.
-const isCI = Boolean(process.env.CI);
+const isCI = process.env.CI === "true";
 const LOCAL_TEST_TIMEOUT_MS = 5_000;
 const CI_TEST_TIMEOUT_MS = 20_000;
 const CI_MAX_WORKERS = 2;
