@@ -38,3 +38,26 @@ The SSM read-scope check (AC-3), the rollback and restore drill (AC-12), and the
 ## 5. CI (spec 002)
 
 The pipeline's own verification: recovery cases, timings and failure diagnosis. Recorded in `specs/002-jenkins-ci/requirements.md` §Verification (SEN-40).
+
+### Flaky gates under host load (SEN-44, 4 Dec 2026)
+
+**What:** the Frontend gate once failed `app/error.test.tsx` at Vitest's 5 s limit (Jenkins PR-35 #4, 1 Dec).
+
+**Method:**
+1. Read 28 Jenkins build logs. In every slow build, every step slowed together: `tsc` took 40–50 s against 5–8 s in fast builds.
+2. Ran the real CI stage images, with each workspace on a Docker volume, as Jenkins does. First the frontend gate alone, then two pipelines' gates at once (2 × backend + frontend), sampling the VM's memory and pressure-stall figures every 5 s.
+
+| Condition | Frontend `tsc` | Vitest total | `error.test.tsx` | Backend gate | Peak CPU stall |
+| --- | --- | --- | --- | --- | --- |
+| Frontend gate alone | 5.6–5.8 s | 3.4–4.1 s | 0.2–0.3 s | 19 s (alone) | low |
+| Under load, before the fix (2 rounds) | 28–30 s | 37–54 s | 0.7–2.4 s | 92–105 s; **readiness test failed (503) twice** | 63% |
+| Under load, after the fix (3 rounds) | 8–22 s | 12–22 s | 0.26–0.60 s | 26–42 s; 37/37 passed | 28–50% |
+
+**Cause:** CPU contention on the shared Docker VM, with memory reclaim and swap as a secondary factor. It slows every step 5–15×. Any test with a fixed wall-clock deadline fails in the tail: Vitest's 5 s per-test limit, and the app's 2 s database-ping budget in the readiness integration test.
+
+**Fix:** commit `aca4948`:
+- in CI, Vitest gets a 20 s per-test limit and at most 2 workers;
+- `CI=true` is set for the Frontend stage only;
+- the readiness test that checks reachability gets a 10 s ping budget. The timeout path keeps its own test.
+
+**Result:** all 12 gate runs (3 rounds × 4 gates) passed under load. The worker cap also removes some self-inflicted contention, so the after-fix rounds were less loaded. The larger budgets add headroom; this run didn't test how close a test gets to 20 s.
