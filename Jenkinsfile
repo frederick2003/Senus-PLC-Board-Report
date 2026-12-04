@@ -81,6 +81,10 @@ pipeline {
                 }
                 stage('Frontend') {
                     agent { dockerfile { dir 'ci/images/frontend'; label 'docker'; args dockerArgs } }
+                    // Only this stage: vitest.config.mts reads CI for its CI time budget and worker
+                    // cap (SEN-44). Setting it for the whole pipeline would also turn on Playwright's
+                    // retries in E2E, which could hide flaky tests there.
+                    environment { CI = 'true' }
                     steps {
                         timeout(time: 10, unit: 'MINUTES') {
                             sh 'bash ci/scripts/frontend-check.sh'
