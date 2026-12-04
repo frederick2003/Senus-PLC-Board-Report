@@ -110,7 +110,8 @@ The decisions this builds on:
   Derived totals, such as total assets, are evaluated with the metrics in spec 005, not here. `python -m app.cli eval` reports, per document and overall:
   - recall: golden figures found;
   - exact-value accuracy: of those found, how many have the right value;
-  - provenance pass rate.
+  - provenance pass rate;
+  - unchecked-column rate: the share of loaded facts with `column_checked = false` (AC-7, check 6), each of which needs manual verification.
 
   The founder confirms every golden value against the source. *Verify:* the eval report committed to `docs/validation.md`; the PR reports the numbers (CLAUDE.md §10).
 - **AC-15:** **The full corpus run.** Before it runs, `--dry-run` prints a cost estimate from token counting, and the founder confirms it (CLAUDE.md §12). Afterwards, the run's actual cost and the findings summary are recorded in `docs/validation.md`. The FY2025 revenue fact equals the brief's €836,991 (`is_preferred`, consolidated, FY2025). *Verify:* the run log and the eval report.
