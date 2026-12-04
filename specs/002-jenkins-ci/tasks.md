@@ -405,7 +405,7 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
     - With those defaults written into the file, the dry run, the apply and a second apply all print `up to date: nothing to change` and exit 0. `updated_at` stays at `13:46:09`.
     - Under the hardened rules, #35 (green, from App 5912287) is `CLEAN`. So the PR rule needs no review, the pin matches the real check, and the `unattributed changes` default blocks nothing. #37 was `BLOCKED` only while its build ran.
     - Script nits fixed at the same time: the dry run exits 3 on drift, the comparison ignores array order, there is an admin check up front, and the name is read with gh's jq instead of `sed`. `strict: false` is kept, with the reason in design §8.
-- [ ] **T10: Runbook, PR template and docs.**
+- [x] **T10: Runbook, PR template and docs.** (SEN-39, PR #44)
   - `docs/runbooks/ci.md` covering start/stop/update, failed checks, recovery (scan, redelivery, Build Now), the CI bypass with the ADR-0007 recovery path, and disk pruning.
   - `.github/pull_request_template.md`.
   - A README **CI** section.
@@ -413,10 +413,13 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - `docs/ai-workflow.md` entry.
 
   _ACs: AC-18, AC-19._ _Check:_ review; following the README CI section on a clean checkout brings Jenkins up.
+  - **Done, 4 Dec.** `docs/runbooks/ci.md` §1–§7, the PR template, the README CI section and the CLAUDE.md §13 commands.
+  - **Clean-checkout check:** a fresh clone of this branch at `3eed710` (no secrets, no `.env`). Following the README CI section (step 1's secrets copied in, then step 2's command) brought Jenkins up in 157 s: controller and agent healthy, smee connected, anonymous 403, the `senus` job with 20 branch and PR jobs. The clone and its copied secrets were deleted afterwards. Details: `requirements.md` §Verification, AC-19.
+  - Lessons from this sprint are written into the runbook: don't run `up --build` during a build (PR-39 #1 was stranded); list unresolved CodeRabbit threads directly.
 
 ## Track E: verification
 
-- [ ] **T11: End-to-end verification and sign-off.**
+- [x] **T11: End-to-end verification and sign-off.** (SEN-40, PR #44)
   - The full pipeline green on a real PR into `dev`, with warm and cold durations recorded (warm < 15 min).
   - The AC-9 recovery cases on the pinned plugins:
     - push while Jenkins is down, then start it;
@@ -427,6 +430,18 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
   - Fill in `requirements.md` §Verification with every AC ticked, then mark the spec **Shipped** and Project 002 Completed.
 
   _ACs: AC-9, AC-20, all._
+  - **Done, 4 Dec, on PR #44.** All evidence is in `requirements.md` §Verification:
+    - **Warm build:** 3 min 43 s.
+    - **Cold build:** 18 min 51 s, after deleting all build cache and the project's images.
+    - **(a)** push while down: branch indexing built it at start-up.
+    - **(b)** Scan Now: "Changes detected … Scheduled build".
+    - **(c)** redelivery: one forwarded POST, "Pull request #44 updated".
+    - **(d)** Build Now: PR-39 #1 → #2.
+    - **AC-16:** throwaway PR #46 went red with its stage named (`b27610f`), then green once fixed (`17c65e0`). PR #45 showed the red step earlier.
+  - **Deviations:**
+    1. **Cold builds:** `docker builder prune -f` keeps cache that existing images still use, so a cold build also needs `prune -a` and removing the project's images.
+    2. **Redelivery:** CodeRabbit's PR-description edits send `pull_request` events that also build an unbuilt head, so the redelivery and Scan Now drills keep the relay down until those edits are lost.
+    3. **AC-16:** a type error stood in for a lint error, which the pre-commit hook blocks. AC-16's wording is amended to match.
 
 ## AC coverage
 
