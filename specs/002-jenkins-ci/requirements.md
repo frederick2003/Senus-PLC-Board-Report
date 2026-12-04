@@ -163,3 +163,34 @@ Findings from 001 that this spec must handle:
 6. **Concurrency (AC-14):** the agent has 2 executors, so the two gates run in parallel within a build. Each branch allows one build at a time (`disableConcurrentBuilds(abortPrevious: true)`), and E2E stages share the `e2e-stack` lock.
 7. **No commit-status permission (AC-6).** The design reports builds through the Checks API only and turns off the branch source's commit statuses, so the GitHub App needs one permission fewer than first drafted.
 8. **SSH agent, not WebSocket (AC-4).** An inbound agent's secret derives from the controller's identity key, which changes on every clean rebuild. An SSH agent uses a key pair from `ci/jenkins/secrets/`, so a rebuild reconnects without a handshake, as AC-3 requires (design §3).
+
+## Verification
+
+Evidence for every AC. "tasks.md T*n*" points to that task's *Check* notes, which record the commands, build numbers and results. PR numbers are this repository's.
+
+| AC | Evidence | Met |
+| --- | --- | --- |
+| AC-1 | T1 and T2 (PRs #24, #25): file review; `ci/scripts/check-plugin-pins.sh` fails on an unpinned plugin line (tasks.md T1) | ✅ |
+| AC-2 | T4 (PR #30): `up -d --build --wait` with no volumes brought the controller and agent up healthy in 114–123 s, on 3 clean starts; the `senus` job's first scan ran with no manual step (tasks.md T4) | ✅ |
+| AC-3 | T4: across two further `down -v`/`up` cycles, the 260-line JCasC export differed only in the 3 encrypted secret values (a new instance key each time); credential IDs, security and the node were identical, and `job/senus/config.xml` was byte-identical (tasks.md T4) | ✅ |
+| AC-4 | T1 and T2: 0 executors in `casc.yaml`; anonymous `/api/json` and `/computer/api/json` return 403, and a POST without a crumb returns 403; SSH agent on the compose network, no published ports (tasks.md T1, T2) | ✅ |
+| AC-5 | T3 (PR #26): secrets read from the git-ignored `ci/jenkins/secrets/` or `.env`; gitleaks clean (tasks.md T3); confirmed again by the T8 audit | ✅ |
+| AC-6 | T3: the GitHub App runbook followed once by the founder, start to finish (tasks.md T3) | ✅ |
+| AC-7 | T4: a push started its build **24 s** after it finished, relayed by smee. Deliveries with a wrong or missing `X-Hub-Signature-256` got **400** and started nothing; a correctly signed ping got 200 (tasks.md T4) | ✅ |
+| AC-8 | T4 and T6: the `Jenkins` check runs on every PR (in progress, success and failure, with a link to the build), e.g. PRs #31–#43 | ✅ |
+| AC-9 | Hourly scan configured (`periodicFolderTrigger('1h')`, T4). Recovery cases, on this PR (#44): (a) push while Jenkins is down, then start it: _pending_; (b) Scan Now: _pending_; (c) redelivery: _pending_; (d) Build Now re-publishes a check for an already-built head: PR-39 #1 (stranded by a restart) → #2 posted the check, 3 Dec | ⏳ |
+| AC-10 | T4: `casc.yaml` and the job DSL trust only this repository's branches and PRs, not forks (tasks.md T4) | ✅ |
+| AC-11 | T6 (PR #31): declarative `Jenkinsfile`; each stage calls one `ci/scripts/*.sh` in a pinned image (tasks.md T6) | ✅ |
+| AC-12 | T6: Backend and Frontend run in parallel; test counts match a local run at the same commit (tasks.md T6) | ✅ |
+| AC-13 | T6: the Images stage builds both `runtime` targets (tasks.md T6) | ✅ |
+| AC-14 | T7 (PR #34): two PR builds at once both green; the `e2e-stack` lock; nothing left in `docker ps -a` or `docker volume ls`; aborted and failed builds tear down (tasks.md T7) | ✅ |
+| AC-15 | T5 and T6 (PRs #27, #31): three JUnit and two coverage reports published; a failing backend test (throwaway PR #32) publishes its report and skips E2E without a report error; a forced timeout (throwaway PR #33) publishes nothing and errors nothing (tasks.md T6) | ✅ |
+| AC-16 | Stage named in a failed check: throwaway PRs #32 and #33 (T6); timeouts: the forced timeout in #33 names its stage, and every stage has a `timeout` inside `steps` (T6); timestamps on every console line; workspaces empty after builds (T6); E2E artefacts kept on failure (T7, PR-34 #2). Lint-error case on a throwaway PR: _pending_ | ⏳ |
+| AC-17 | T8 (SEN-34): pre-publication audit clean, repo made public on 1 Dec. T9 (PR #35): ruleset applied; a red check is `BLOCKED`; bypass is admin-only, for PRs only (tasks.md T9) | ✅ |
+| AC-18 | T0 (PR #28) ADR-0007; T10 (this PR): `docs/runbooks/ci.md` §5 and `.github/pull_request_template.md`'s CI bypass section | ✅ |
+| AC-19 | T10 (this PR): the README CI section, CLAUDE.md §13 Jenkins commands, and `docs/ai-workflow.md` entries. The README's start command is the one used throughout T4–T11 | ✅ |
+| AC-20 | The full pipeline green on this PR (#44). Cold build (Docker build cache pruned first): _pending_; warm build: _pending_ (target under 15 min) | ⏳ |
+| NFR-1 | gitleaks in pre-commit on every commit; T8's full-history scan clean | ✅ |
+| NFR-2 | Jenkins LTS tag, plugins, agent and stage images all pinned (T1, T2, T6, T7) | ✅ |
+| NFR-3 | The same `ci/jenkins/` files on Windows Docker Desktop. A Linux host is checked when Jenkins moves to EC2, which ADR-0009 defers until after submission | ✅ (Windows); Linux deferred |
+| NFR-4 | No AWS resources and no paid services (smee.io is free) | ✅ |
