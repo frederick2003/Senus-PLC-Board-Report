@@ -287,3 +287,20 @@ How AI tools were used to build this project: what each was asked, what was kept
   - Text-layer rows keep their column order, so a column check is possible where row structure survives.
   - One real discrepancy, H1 highlights' HY25 gross profit "€272.0k" against 272,331, is now an expected finding.
 - **Rejected:** keeping the IFRS-style line items and the "total assets = liabilities + equity" check. Neither matches what the documents print.
+
+### 4 Dec 2026: Spec 002 T10 and T11, CI runbook and sign-off (SEN-39, SEN-40, PR #44)
+
+- **Asked:** finish spec 002: the runbook, PR template and README CI section (T10), then the end-to-end sign-off (T11).
+- **Agents:** Claude Code alone. T10 was drafted in a separate git worktree (`../senus-t10`), so a load experiment running from the main checkout couldn't be disturbed.
+- **Kept:**
+  - `docs/runbooks/ci.md`, including lessons from this sprint: don't run `up --build` during a build; list unresolved CodeRabbit threads directly.
+  - The PR template with an optional CI bypass section.
+  - The README CI section and CLAUDE.md §13 commands.
+  - The Verification section, with every AC traced to its task's recorded evidence. Each summarised row was checked against `tasks.md` before committing, which corrected AC-2, AC-3 and AC-7 to the recorded figures.
+- **Drills:**
+  - **(a) push while Jenkins is down:** passed. The check was posted automatically by branch indexing at start-up.
+  - **Cold build:** 18 min 51 s. **Warm build:** 3 min 43 s.
+- **Mistakes caught:**
+  - The first "cold" build was warm. `docker builder prune -f` keeps cache that existing images use; a true cold build needed `prune -a` plus removing the project's images. The founder approved that.
+  - The first redelivery drill was inconclusive. CodeRabbit's PR-description edit sends a `pull_request` event of its own, which built the head before the redelivery arrived. The drill was redone with the relay kept down until CodeRabbit's edits were lost too.
+  - Earlier, during planning, Claude claimed the 3 Dec PR-39 incident already proved drill (a). On re-reading the logs it only proved (d), Build Now, because the check came from a manual Build Now.
