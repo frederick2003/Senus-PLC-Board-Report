@@ -16,6 +16,8 @@
 - [ ] Schema change: Alembic migration and updated ERD; API change: regenerated `schema.d.ts`
 - [ ] `docs/assumptions.md` / `docs/validation.md` updated if affected
 
+<!-- CI bypass (founder only). To use it, DELETE the two comment markers (the `<!--` line above
+     and the `-->` line at the end) so the record shows on the PR. Otherwise delete the section. -->
 <!--
 ## CI bypass
 

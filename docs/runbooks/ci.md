@@ -35,6 +35,7 @@ docker compose -f ci/jenkins/docker-compose.yml logs -f controller     # or: age
    - **Artefacts:** on an E2E failure, `playwright-report/` and traces.
    - **Console:** every line is timestamped. A stage timeout says `Timeout has been exceeded` and names the stage.
 3. Reproduce locally with the same script: `bash ci/scripts/backend-check.sh`, `frontend-check.sh` or `e2e.sh`.
+   - **`e2e.sh` deletes the local app stack's database volume when it finishes** (README §2). Before running it, stop work you need in the local stack, or run it on a machine whose app data doesn't matter.
 4. **A timeout on a trivial test, with every step slow** (`tsc` taking 40 s or more), is host load rather than a code failure. See SEN-44, and re-run with **Build Now**.
 
 ## 4. Recovery: a PR has no check, or it's stuck
@@ -54,7 +55,7 @@ Two diagnostics:
 The `Jenkins` check is required on `dev` and `main` (repository ruleset, `ci/github/ruleset.json`). Only the founder may bypass it, under CLAUDE.md §9, ADR-0002 and ADR-0007. **Agents never bypass and never merge with `--admin`.**
 
 1. **When:** only when Jenkins **can't be started at all**. If it's just stopped, start it and let it build.
-2. **Precondition:** at the PR's head SHA, all three gates pass locally: `bash ci/scripts/backend-check.sh`, `bash ci/scripts/frontend-check.sh` and `bash ci/scripts/e2e.sh`. Any failure, or a newer head, rules the bypass out.
+2. **Precondition** (`e2e.sh` deletes the local app stack's database volume; see §3 first): at the PR's head SHA, all three gates pass locally: `bash ci/scripts/backend-check.sh`, `bash ci/scripts/frontend-check.sh` and `bash ci/scripts/e2e.sh`. Any failure, or a newer head, rules the bypass out.
 3. **Record:** fill in the PR template's **CI bypass** section with the reason, the head SHA, and each script's exit code and test counts. CodeRabbit comments must still be resolved.
 4. **Merge** with "Merge without waiting for requirements to be met (bypass rules)".
 5. **Freeze the target branch.** Nothing else merges into it until Jenkins builds the bypassed merge commit green: start Jenkins, then let the hourly scan or **Build Now** on that branch's job build it. Link the build in the PR's CI bypass section; the freeze then lifts.

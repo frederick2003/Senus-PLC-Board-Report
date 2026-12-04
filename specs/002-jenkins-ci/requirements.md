@@ -49,7 +49,7 @@ Findings from 001 that this spec must handle:
   - `docker-compose.yml` defining the `controller`, `agent` and `smee` services.
 
   *Verified by:* a file review, and a check script that fails when any plugin line has no `:version`.
-- **AC-2:** From a clean machine (no Jenkins volumes), `docker compose -f ci/jenkins/docker-compose.yml up -d --build --wait` starts all three services healthy, with no setup wizard and no manual step in the UI. The multibranch job for this repo then exists and has scanned its branches. *Verified by:* a manual run, recorded in the sprint log.
+- **AC-2:** From a clean machine (no Jenkins volumes), `docker compose -f ci/jenkins/docker-compose.yml up -d --build --wait` starts all three services: the controller and agent **healthy** (their healthchecks), and smee **running and connected** (its log shows `Connected to https://smee.io/…`; it has no healthcheck, so `--wait` only waits for it to run). *(Amended 4 Dec, T11: the original said all three healthy, which smee can't show.)* All of this happens with no setup wizard and no manual step in the UI. The multibranch job for this repo then exists and has scanned its branches. *Verified by:* a manual run, recorded in the sprint log.
 - **AC-3:** Rebuilding produces the same Jenkins. After `down -v` and `up` again, the jobs, credentials IDs, security settings and agent are the same, and none of it was configured in the UI. *Verified by:* comparing the JCasC export (`/manage/configuration-as-code/viewExport`) before and after; only the expected differences may appear.
 - **AC-4:** The controller has **0 executors**, and every build runs on the permanent agent. Security:
   - anonymous users can't read anything;
