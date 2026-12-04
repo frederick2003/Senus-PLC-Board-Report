@@ -437,11 +437,11 @@ Each task is one PR into `dev`, on a branch named `feat/002-<task-slug>`. Each t
     - **(b)** Scan Now: "Changes detected … Scheduled build".
     - **(c)** redelivery: one forwarded POST, "Pull request #44 updated".
     - **(d)** Build Now: PR-39 #1 → #2.
-    - **AC-16:** throwaway PR #45 showed a red, named stage.
+    - **AC-16:** throwaway PR #46 went red with its stage named (`b27610f`), then green once fixed (`17c65e0`). PR #45 showed the red step earlier.
   - **Deviations:**
     1. **Cold builds:** `docker builder prune -f` keeps cache that existing images still use, so a cold build also needs `prune -a` and removing the project's images.
     2. **Redelivery:** CodeRabbit's PR-description edits send `pull_request` events that also build an unbuilt head, so the redelivery and Scan Now drills keep the relay down until those edits are lost.
-    3. **AC-16:** a type error stood in for a lint error, which the pre-commit hook blocks.
+    3. **AC-16:** a type error stood in for a lint error, which the pre-commit hook blocks. AC-16's wording is amended to match.
 
 ## AC coverage
 
