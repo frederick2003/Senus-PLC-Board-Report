@@ -52,6 +52,11 @@ playwright-report/
 test-results/
 blob-report/
 
+# Claude Code local state: agent worktrees (with their own .venv) and settings.local.json.
+# The contents are ignored, not the directory itself, so a file can be shared later with a
+# `!.claude/<file>` exception below this line. Nothing is shared today.
+.claude/*
+
 # OS / editor
 .DS_Store
 Thumbs.db
