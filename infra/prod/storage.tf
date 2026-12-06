@@ -63,21 +63,37 @@ resource "aws_ecr_repository" "app" {
   }
 }
 
-# Keep the last 5 images per repository: a rollback can reach the last 5 releases.
+# Keep the last 5 tagged images per repository (a rollback can reach the last 5 releases),
+# and expire untagged ones after a day. deploy.sh pushes with --provenance=false --sbom=false,
+# so each SHA tag is one manifest with no untagged attestation or index children to lose.
 resource "aws_ecr_lifecycle_policy" "app" {
   for_each = aws_ecr_repository.app
 
   repository = each.value.name
   policy = jsonencode({
-    rules = [{
-      rulePriority = 1
-      description  = "Keep the last 5 images"
-      selection = {
-        tagStatus   = "any"
-        countType   = "imageCountMoreThan"
-        countNumber = 5
-      }
-      action = { type = "expire" }
-    }]
+    rules = [
+      {
+        rulePriority = 1
+        description  = "Expire untagged images after 1 day"
+        selection = {
+          tagStatus   = "untagged"
+          countType   = "sinceImagePushed"
+          countUnit   = "days"
+          countNumber = 1
+        }
+        action = { type = "expire" }
+      },
+      {
+        rulePriority = 2
+        description  = "Keep the last 5 tagged images"
+        selection = {
+          tagStatus      = "tagged"
+          tagPatternList = ["*"]
+          countType      = "imageCountMoreThan"
+          countNumber    = 5
+        }
+        action = { type = "expire" }
+      },
+    ]
   })
 }

@@ -46,7 +46,7 @@ aws ssm describe-parameters --profile senus --region eu-west-1 \
 ## 3. Prod: init, plan, apply
 
 ```bash
-cp infra/prod/backend.hcl.example infra/prod/backend.hcl              # fill in the bucket from step 1
+cp infra/prod/backend.hcl.example infra/prod/backend.hcl              # fill in the bucket from step 1, and its region
 cp infra/prod/terraform.tfvars.example infra/prod/terraform.tfvars    # budget email and the console Budget's name
 terraform -chdir=infra/prod init -backend-config=backend.hcl
 terraform -chdir=infra/prod plan -out=prod.tfplan

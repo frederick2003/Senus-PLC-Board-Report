@@ -64,11 +64,14 @@ data "aws_iam_policy_document" "host" {
 
   # AmazonSSMManagedInstanceCore allows these reads on "*", and allows are a union, so only an
   # explicit deny narrows them to /senus/prod (ADR-0009, AC-3).
+  # AWS's public parameters (e.g. the AL2023 AMI ID) stay readable.
   statement {
-    sid           = "DenyParametersOutsidePrefix"
-    effect        = "Deny"
-    actions       = local.ssm_read_actions
-    not_resources = local.ssm_prod_parameter_arns
+    sid     = "DenyParametersOutsidePrefix"
+    effect  = "Deny"
+    actions = local.ssm_read_actions
+    not_resources = concat(local.ssm_prod_parameter_arns, [
+      "arn:${data.aws_partition.current.partition}:ssm:${var.region}::parameter/aws/service/*",
+    ])
   }
 
   statement {

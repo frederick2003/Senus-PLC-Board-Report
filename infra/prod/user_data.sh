@@ -17,7 +17,7 @@ dnf install -y docker awscli-2
 systemctl enable --now docker
 
 # Docker Compose v2 plugin (not packaged for AL2023): a pinned release, checksum-verified.
-COMPOSE_VERSION=v2.32.4
+COMPOSE_VERSION=v2.40.3
 PLUGIN_DIR=/usr/local/lib/docker/cli-plugins
 mkdir -p "$PLUGIN_DIR"
 cd "$PLUGIN_DIR"

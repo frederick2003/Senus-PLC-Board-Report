@@ -8,11 +8,10 @@ terraform {
     }
   }
 
-  # Partial configuration: the bucket name contains the account ID, so it is passed at init
-  # time from the git-ignored backend.hcl (copy backend.hcl.example). See infra/README.md.
+  # Partial configuration: the bucket (it contains the account ID) and its region are passed at
+  # init time from the git-ignored backend.hcl (copy backend.hcl.example). See infra/README.md.
   backend "s3" {
     key          = "prod/terraform.tfstate"
-    region       = "eu-west-1"
     encrypt      = true
     use_lockfile = true
   }

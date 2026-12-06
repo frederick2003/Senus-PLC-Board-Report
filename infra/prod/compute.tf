@@ -6,7 +6,7 @@ data "aws_ssm_parameter" "al2023" {
 resource "aws_instance" "host" {
   ami                    = data.aws_ssm_parameter.al2023.insecure_value
   instance_type          = var.instance_type
-  subnet_id              = sort(data.aws_subnets.default.ids)[0]
+  subnet_id              = data.aws_subnet.default.id
   vpc_security_group_ids = [aws_security_group.host.id]
   iam_instance_profile   = aws_iam_instance_profile.host.name
 
@@ -34,9 +34,10 @@ resource "aws_instance" "host" {
   user_data = file("${path.module}/user_data.sh")
 
   lifecycle {
-    # Postgres lives on the root volume. A newer AMI in the SSM parameter must not replace
-    # the instance (and its data) on the next apply; replace it deliberately with -replace.
-    ignore_changes = [ami]
+    # Postgres lives on the root volume. A newer AMI in the SSM parameter, or a different
+    # subnet lookup, must not replace the instance (and its data) on the next apply.
+    # Replace it deliberately with -replace, after a dump.
+    ignore_changes = [ami, subnet_id]
   }
 
   tags = {

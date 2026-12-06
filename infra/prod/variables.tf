@@ -4,6 +4,12 @@ variable "region" {
   default     = "eu-west-1"
 }
 
+variable "availability_zone" {
+  description = "AZ whose default subnet hosts the instance. Changing it doesn't move an existing instance (ignore_changes)."
+  type        = string
+  default     = "eu-west-1a"
+}
+
 variable "instance_type" {
   description = "EC2 instance type. t3.small (2 GB) plus a 2 GB swap file is the lean default; raise it (e.g. t3.medium) if the stack runs out of memory."
   type        = string
@@ -27,6 +33,6 @@ variable "budget_limit_usd" {
 }
 
 variable "existing_budget_name" {
-  description = "Name of the Budget already created in the console. Terraform adopts it by import (budget.tf), so the name must match exactly or the budget is replaced."
+  description = "Name of the Budget already created in the console. Terraform adopts it by import (budget.tf); a name that doesn't match makes the plan fail (budget not found)."
   type        = string
 }

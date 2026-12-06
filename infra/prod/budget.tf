@@ -2,7 +2,7 @@
 # enabled on this account, so this replaces the billing alarm (founder decision, 6 Dec, SEN-48).
 
 # The founder created this budget in the console first; Terraform adopts it on the first
-# apply. The name in var.existing_budget_name must match it exactly, or the budget is replaced.
+# apply. If var.existing_budget_name doesn't match its name exactly, the plan fails (not found).
 import {
   to = aws_budgets_budget.monthly
   id = "${data.aws_caller_identity.current.account_id}:${var.existing_budget_name}"

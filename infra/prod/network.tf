@@ -4,16 +4,12 @@ data "aws_vpc" "default" {
   default = true
 }
 
-data "aws_subnets" "default" {
-  filter {
-    name   = "vpc-id"
-    values = [data.aws_vpc.default.id]
-  }
-
-  filter {
-    name   = "default-for-az"
-    values = ["true"]
-  }
+# Pinned to one AZ's default subnet, so the instance (and Postgres on its root volume) never
+# moves because the subnet list changed.
+data "aws_subnet" "default" {
+  vpc_id            = data.aws_vpc.default.id
+  availability_zone = var.availability_zone
+  default_for_az    = true
 }
 
 resource "aws_security_group" "host" {
