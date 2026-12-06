@@ -1,0 +1,98 @@
+"""The catalogue loader: the committed data-catalog.yaml parses, and bad catalogues fail loudly."""
+
+from pathlib import Path
+
+import pytest
+from source_corpus import render_catalog_yaml
+
+from app.core.exceptions import CatalogInvalid
+from app.models.enums import Basis, DocumentStatus, FinancialData
+from app.services.extraction.catalog import load_catalog, parse_catalog
+
+REPO_CATALOG_PATH = Path(__file__).resolve().parents[4] / "data-catalog.yaml"
+
+
+def test_repo_catalog_loads_the_whole_corpus() -> None:
+    catalog = load_catalog(REPO_CATALOG_PATH)
+
+    assert len(catalog.documents) == 18
+    assert sum(document.pages for document in catalog.documents) == 253
+    assert [period.id for period in catalog.periods] == [
+        "FY2024",
+        "H1 FY2025",
+        "FY2025",
+        "H1 FY2026",
+        "FY2026",
+    ]
+    assert {entity.id for entity in catalog.entities} == {
+        "senus-plc",
+        "adf-farm-solutions-uk",
+        "loamin",
+    }
+    assert [rule.rule for rule in catalog.precedence] == [1, 2, 3, 4]
+
+
+def test_repo_catalog_lists_the_h1_duplicate_and_the_superseded_notice() -> None:
+    catalog = load_catalog(REPO_CATALOG_PATH)
+    documents = {document.id: document for document in catalog.documents}
+
+    assert documents["h1-fy2026-results-pr"].duplicates == (
+        "Results/Senus_HalfYearResultsDec2025_PR_V19032026-FINAL-clean.pdf",
+    )
+    superseded = documents["fy2026-results-notification-pr-2026-09-10"]
+    assert superseded.status is DocumentStatus.SUPERSEDED
+    assert superseded.superseded_by == "fy2026-results-notification-pr-2026-09-25"
+
+
+def test_repo_catalog_keeps_statement_basis_for_mixed_documents() -> None:
+    catalog = load_catalog(REPO_CATALOG_PATH)
+    annual_report = next(d for d in catalog.documents if d.id == "fy2026-annual-report")
+
+    assert annual_report.basis is Basis.MIXED
+    assert annual_report.financial_data is FinancialData.PRIMARY
+    assert annual_report.text_layer is False
+    company_pages = [s.page for s in annual_report.statements if s.basis is Basis.COMPANY]
+    assert company_pages == [14, 16]
+
+
+def test_parse_catalog_rejects_unknown_document_field() -> None:
+    catalog_yaml = render_catalog_yaml().replace("    pages: 1\n", "    pages: 1\n    pgaes: 1\n")
+
+    with pytest.raises(CatalogInvalid, match="pgaes"):
+        parse_catalog(catalog_yaml)
+
+
+def test_parse_catalog_rejects_unknown_entity_reference() -> None:
+    catalog_yaml = render_catalog_yaml().replace("entity: senus-plc", "entity: senus-ltd", 1)
+
+    with pytest.raises(CatalogInvalid, match="unknown entity senus-ltd"):
+        parse_catalog(catalog_yaml)
+
+
+def test_parse_catalog_rejects_malformed_sha256() -> None:
+    catalog_yaml = render_catalog_yaml().replace("sha256: ", "sha256: XYZ", 1)
+
+    with pytest.raises(CatalogInvalid, match="sha256"):
+        parse_catalog(catalog_yaml)
+
+
+def test_parse_catalog_rejects_python_object_tags() -> None:
+    # safe_load refuses tags that would construct arbitrary Python objects.
+    catalog_yaml = "schema_version: !!python/object/apply:os.system ['echo unsafe']\n"
+
+    with pytest.raises(CatalogInvalid):
+        parse_catalog(catalog_yaml)
+
+
+def test_parse_catalog_rejects_a_path_listed_twice() -> None:
+    catalog_yaml = render_catalog_yaml().replace(
+        "Copies/annual-report-copy.pdf", "Regulatory-News/press-release.docx"
+    )
+
+    with pytest.raises(CatalogInvalid, match="paths listed more than once"):
+        parse_catalog(catalog_yaml)
+
+
+def test_load_catalog_reports_missing_file_as_invalid(tmp_path: Path) -> None:
+    with pytest.raises(CatalogInvalid, match="cannot read"):
+        load_catalog(tmp_path / "missing.yaml")

@@ -216,7 +216,7 @@ bash ci/scripts/e2e.sh               # compose stack + Playwright, then tears do
 cd backend && uv run pytest -m "not integration"   # fast backend tests, no Docker
 cd backend && uv run pre-commit install            # install git hooks (once per clone)
 cd frontend && pnpm gen:api          # regenerate lib/api/schema.d.ts (backend on :8000)
-uv run python -m app.cli ingest ...  # load documents (TBD)
+cd backend && uv run python -m app.cli ingest --catalog ../data-catalog.yaml --source ../data   # verify, store and register the corpus
 docker compose -f ci/jenkins/docker-compose.yml up -d --build --wait   # local Jenkins: http://127.0.0.1:8080 (not while a build runs)
 docker compose -f ci/jenkins/docker-compose.yml down                   # stop Jenkins; keeps jobs and history
 docker compose -f ci/jenkins/docker-compose.yml logs -f controller     # or: agent, smee (webhook deliveries)

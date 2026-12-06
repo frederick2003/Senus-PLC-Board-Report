@@ -325,4 +325,8 @@ How AI tools were used to build this project: what each was asked, what was kept
   - Constraint names come from a naming convention on `Base.metadata`, so tests and future migrations can refer to them by name.
   - The CHECK constraints are built from the same `StrEnum`s the code uses, so the Python values and the database can't drift.
 - **Changed along the way:** the spec's ERD had `findings.period_id` as plain text; it became a foreign key to `periods`, and the spec was updated in the same PR.
-- **Mistakes caught:** the models declare no ORM relationships, so the unit of work didn't order inserts by foreign key; the constraint tests flush parents first.
+- **Kept (T2):**
+  - `ingest` reads and verifies every file (SHA-256, then `%PDF-` magic bytes) before it stores or writes anything, so one mismatch leaves the database and the store untouched. A listed duplicate is checked to be byte-identical, then skipped.
+  - Content-addressed storage keys (`documents/<sha256>.pdf`) make re-storing a no-op; the S3 store is tested with botocore's `Stubber`, never real AWS.
+  - The real-corpus run used a throwaway pgvector container and a temporary store: 18 registered, 1 duplicate skipped, 0 mismatches; the second run changed nothing.
+- **Mistakes caught:** the models declare no ORM relationships, so the unit of work didn't order inserts by foreign key; the constraint tests and `ingest` flush parents first.
