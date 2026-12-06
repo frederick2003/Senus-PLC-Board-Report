@@ -167,6 +167,7 @@ erDiagram
   extraction_runs ||--o{ facts : produced
   extraction_runs ||--o{ findings : raised
   documents ||--o{ facts : "source of"
+  document_pages ||--o{ facts : "cited by"
   documents ||--o{ findings : about
   periods ||--o{ findings : "checked for"
 
@@ -186,7 +187,10 @@ erDiagram
   - `document_pages` has primary key `(document_id, page_no)`;
   - `extraction_runs.status` is checked against its five values (`queued`, `running`, `succeeded`, `failed`, `interrupted`, ADR-0005), and `trigger` against `cli` and `upload`;
   - the other closed sets are checked too: `documents.basis`, `status` and `financial_data` (the catalogue's values), and `document_pages.text_source` (`text_layer`, `vision_ocr`);
-  - `findings.period_id` is a foreign key to `periods` (added in T1, so a finding can't name an unknown period).
+  - `findings.period_id` is a foreign key to `periods` (added in T1, so a finding can't name an unknown period);
+  - `facts.basis` is `consolidated` or `company`, never `mixed`: a mixed document's statements each carry their own basis, and the preferred-fact index keys on it;
+  - **provenance is enforced by the database** (CLAUDE.md §2.1): `facts (document_id, page_no)` references `document_pages`, so a fact cites a page that exists in its own document; `extraction_runs` has a unique `(id, document_id)`, and both `facts (run_id, document_id)` and `findings (run_id, document_id)` reference it, so a fact or finding can't pair one document with another document's run. Every finding therefore has a run; a finding with no run (e.g. an `unsupported_format` upload in 005) needs a schema change then.
+- **Deletion policy:** documents are never deleted; ingest is idempotent and a re-run replaces a document's facts and findings (AC-10), not the document. So foreign keys have no cascades, except `document_pages`, which is deleted with its document.
 - Nullability follows the catalogue: `documents.catalog_id` is null for an uncatalogued upload (005); `basis`, `period_id`, `unit` and `audited` are null where the catalogue has no value; `entities.registered_number` is null for the UK subsidiaries. Constraint names follow the naming convention in `app/models/base.py`.
 - One Alembic revision, `0002_extraction_model`, with a working `downgrade()`. `entities` and `periods` are seeded from the catalogue by `ingest`, not by the migration.
 

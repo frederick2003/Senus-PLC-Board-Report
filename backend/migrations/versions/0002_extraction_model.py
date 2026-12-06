@@ -125,6 +125,7 @@ def upgrade() -> None:
             ["document_id"], ["documents.id"], name=op.f("fk_extraction_runs_document_id_documents")
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_extraction_runs")),
+        sa.UniqueConstraint("id", "document_id", name="uq_extraction_runs_id_document_id"),
     )
     op.create_index(
         op.f("ix_extraction_runs_document_id"), "extraction_runs", ["document_id"], unique=False
@@ -161,56 +162,6 @@ def upgrade() -> None:
         op.f("ix_document_pages_ocr_run_id"), "document_pages", ["ocr_run_id"], unique=False
     )
     op.create_table(
-        "facts",
-        sa.Column("id", sa.Uuid(), nullable=False),
-        sa.Column("document_id", sa.Uuid(), nullable=False),
-        sa.Column("run_id", sa.Uuid(), nullable=False),
-        sa.Column("line_item", sa.Text(), nullable=False),
-        sa.Column("label_as_printed", sa.Text(), nullable=False),
-        sa.Column("period_as_printed", sa.Text(), nullable=False),
-        sa.Column("period_id", sa.Text(), nullable=False),
-        sa.Column("entity_id", sa.Text(), nullable=False),
-        sa.Column("basis", sa.Text(), nullable=False),
-        sa.Column("value", sa.Numeric(precision=20, scale=4), nullable=False),
-        sa.Column("unit", sa.Text(), nullable=False),
-        sa.Column("value_as_printed", sa.Text(), nullable=False),
-        sa.Column("unit_as_printed", sa.Text(), nullable=False),
-        sa.Column("page_no", sa.Integer(), nullable=False),
-        sa.Column("column_checked", sa.Boolean(), nullable=False),
-        sa.Column("snippet", sa.Text(), nullable=False),
-        sa.Column("confidence", sa.Numeric(precision=5, scale=4), nullable=False),
-        sa.Column("model_id", sa.Text(), nullable=False),
-        sa.Column("is_preferred", sa.Boolean(), server_default=sa.text("false"), nullable=False),
-        sa.CheckConstraint("line_item <> 'other'", name=op.f("ck_facts_line_item_not_other")),
-        sa.CheckConstraint("unit IN ('EUR', 'count', 'percent')", name=op.f("ck_facts_unit")),
-        sa.CheckConstraint(
-            "confidence >= 0 AND confidence <= 1", name=op.f("ck_facts_confidence_range")
-        ),
-        sa.CheckConstraint("page_no > 0", name=op.f("ck_facts_page_no_positive")),
-        sa.ForeignKeyConstraint(
-            ["document_id"], ["documents.id"], name=op.f("fk_facts_document_id_documents")
-        ),
-        sa.ForeignKeyConstraint(
-            ["entity_id"], ["entities.id"], name=op.f("fk_facts_entity_id_entities")
-        ),
-        sa.ForeignKeyConstraint(
-            ["period_id"], ["periods.id"], name=op.f("fk_facts_period_id_periods")
-        ),
-        sa.ForeignKeyConstraint(
-            ["run_id"], ["extraction_runs.id"], name=op.f("fk_facts_run_id_extraction_runs")
-        ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_facts")),
-    )
-    op.create_index(op.f("ix_facts_document_id"), "facts", ["document_id"], unique=False)
-    op.create_index(op.f("ix_facts_run_id"), "facts", ["run_id"], unique=False)
-    op.create_index(
-        "uq_facts_preferred_key",
-        "facts",
-        ["line_item", "period_id", "entity_id", "basis"],
-        unique=True,
-        postgresql_where=sa.text("is_preferred"),
-    )
-    op.create_table(
         "findings",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("run_id", sa.Uuid(), nullable=False),
@@ -239,24 +190,84 @@ def upgrade() -> None:
             ["period_id"], ["periods.id"], name=op.f("fk_findings_period_id_periods")
         ),
         sa.ForeignKeyConstraint(
-            ["run_id"], ["extraction_runs.id"], name=op.f("fk_findings_run_id_extraction_runs")
+            ["run_id", "document_id"],
+            ["extraction_runs.id", "extraction_runs.document_id"],
+            name="fk_findings_run_document_extraction_runs",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_findings")),
     )
     op.create_index(op.f("ix_findings_document_id"), "findings", ["document_id"], unique=False)
     op.create_index(op.f("ix_findings_run_id"), "findings", ["run_id"], unique=False)
+    op.create_table(
+        "facts",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("document_id", sa.Uuid(), nullable=False),
+        sa.Column("run_id", sa.Uuid(), nullable=False),
+        sa.Column("line_item", sa.Text(), nullable=False),
+        sa.Column("label_as_printed", sa.Text(), nullable=False),
+        sa.Column("period_as_printed", sa.Text(), nullable=False),
+        sa.Column("period_id", sa.Text(), nullable=False),
+        sa.Column("entity_id", sa.Text(), nullable=False),
+        sa.Column("basis", sa.Text(), nullable=False),
+        sa.Column("value", sa.Numeric(precision=20, scale=4), nullable=False),
+        sa.Column("unit", sa.Text(), nullable=False),
+        sa.Column("value_as_printed", sa.Text(), nullable=False),
+        sa.Column("unit_as_printed", sa.Text(), nullable=False),
+        sa.Column("page_no", sa.Integer(), nullable=False),
+        sa.Column("column_checked", sa.Boolean(), nullable=False),
+        sa.Column("snippet", sa.Text(), nullable=False),
+        sa.Column("confidence", sa.Numeric(precision=5, scale=4), nullable=False),
+        sa.Column("model_id", sa.Text(), nullable=False),
+        sa.Column("is_preferred", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+        sa.CheckConstraint("basis IN ('consolidated', 'company')", name=op.f("ck_facts_basis")),
+        sa.CheckConstraint("line_item <> 'other'", name=op.f("ck_facts_line_item_not_other")),
+        sa.CheckConstraint("unit IN ('EUR', 'count', 'percent')", name=op.f("ck_facts_unit")),
+        sa.CheckConstraint(
+            "confidence >= 0 AND confidence <= 1", name=op.f("ck_facts_confidence_range")
+        ),
+        sa.CheckConstraint("page_no > 0", name=op.f("ck_facts_page_no_positive")),
+        sa.ForeignKeyConstraint(
+            ["document_id", "page_no"],
+            ["document_pages.document_id", "document_pages.page_no"],
+            name="fk_facts_document_page_document_pages",
+        ),
+        sa.ForeignKeyConstraint(
+            ["document_id"], ["documents.id"], name=op.f("fk_facts_document_id_documents")
+        ),
+        sa.ForeignKeyConstraint(
+            ["entity_id"], ["entities.id"], name=op.f("fk_facts_entity_id_entities")
+        ),
+        sa.ForeignKeyConstraint(
+            ["period_id"], ["periods.id"], name=op.f("fk_facts_period_id_periods")
+        ),
+        sa.ForeignKeyConstraint(
+            ["run_id", "document_id"],
+            ["extraction_runs.id", "extraction_runs.document_id"],
+            name="fk_facts_run_document_extraction_runs",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_facts")),
+    )
+    op.create_index(op.f("ix_facts_document_id"), "facts", ["document_id"], unique=False)
+    op.create_index(op.f("ix_facts_run_id"), "facts", ["run_id"], unique=False)
+    op.create_index(
+        "uq_facts_preferred_key",
+        "facts",
+        ["line_item", "period_id", "entity_id", "basis"],
+        unique=True,
+        postgresql_where=sa.text("is_preferred"),
+    )
 
 
 def downgrade() -> None:
-    op.drop_index(op.f("ix_findings_run_id"), table_name="findings")
-    op.drop_index(op.f("ix_findings_document_id"), table_name="findings")
-    op.drop_table("findings")
     op.drop_index(
         "uq_facts_preferred_key", table_name="facts", postgresql_where=sa.text("is_preferred")
     )
     op.drop_index(op.f("ix_facts_run_id"), table_name="facts")
     op.drop_index(op.f("ix_facts_document_id"), table_name="facts")
     op.drop_table("facts")
+    op.drop_index(op.f("ix_findings_run_id"), table_name="findings")
+    op.drop_index(op.f("ix_findings_document_id"), table_name="findings")
+    op.drop_table("findings")
     op.drop_index(op.f("ix_document_pages_ocr_run_id"), table_name="document_pages")
     op.drop_table("document_pages")
     op.drop_index(op.f("ix_extraction_runs_status"), table_name="extraction_runs")

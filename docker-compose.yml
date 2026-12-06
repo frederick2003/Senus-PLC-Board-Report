@@ -62,10 +62,13 @@ services:
       LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-300}
       LLM_EXTRACTION_EFFORT: ${LLM_EXTRACTION_EFFORT:-medium}
       DOCUMENT_STORE: ${DOCUMENT_STORE:-local}
-      DOCUMENT_STORE_PATH: ${DOCUMENT_STORE_PATH:-var/documents}
+      # Inside the container; the `documents` volume below keeps stored files across restarts.
+      DOCUMENT_STORE_PATH: ${DOCUMENT_STORE_PATH:-/app/var/documents}
       S3_BUCKET: ${S3_BUCKET:-}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
+    volumes:
+      - documents:/app/var/documents
     depends_on:
       db:
         condition: service_healthy
@@ -108,3 +111,4 @@ services:
 
 volumes:
   pgdata:
+  documents:

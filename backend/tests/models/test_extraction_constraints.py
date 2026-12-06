@@ -1,5 +1,6 @@
 """The database itself enforces the spec 004 Design §2 rules, whatever code writes to it."""
 
+import hashlib
 from collections.abc import AsyncIterator
 from datetime import date
 from decimal import Decimal
@@ -10,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.models import Document, Entity, ExtractionRun, Fact, Finding, Period
+from app.models import Document, DocumentPage, Entity, ExtractionRun, Fact, Finding, Period
 from app.models.enums import (
     UNMAPPED_LINE_ITEM,
     Basis,
@@ -21,6 +22,7 @@ from app.models.enums import (
     FindingStatus,
     RunStatus,
     RunTrigger,
+    TextSource,
 )
 
 pytestmark = pytest.mark.integration
@@ -47,15 +49,12 @@ async def session(migrated_database_url: str) -> AsyncIterator[AsyncSession]:
         await engine.dispose()
 
 
-@pytest.fixture
-async def run(session: AsyncSession) -> ExtractionRun:
-    session.add(Entity(id=ENTITY_ID, legal_name="Senus PLC", registered_number="605800"))
-    session.add(Period(id=PERIOD_ID, start_date=date(2024, 7, 1), end_date=date(2025, 6, 30)))
-    # The models declare no relationships, so the parents are flushed before their children.
-    await session.flush()
+async def add_document_with_run(session: AsyncSession, catalog_id: str) -> ExtractionRun:
+    """A document with one text-layer page and one run. The models declare no relationships,
+    so each parent is flushed before its children."""
     document = Document(
-        catalog_id="test-document",
-        sha256="0" * 64,
+        catalog_id=catalog_id,
+        sha256=hashlib.sha256(catalog_id.encode()).hexdigest(),
         media_type="application/pdf",
         pages=3,
         text_layer=True,
@@ -71,6 +70,14 @@ async def run(session: AsyncSession) -> ExtractionRun:
     )
     session.add(document)
     await session.flush()
+    session.add(
+        DocumentPage(
+            document_id=document.id,
+            page_no=1,
+            text="Turnover 836,991",
+            text_source=TextSource.TEXT_LAYER,
+        )
+    )
     extraction_run = ExtractionRun(
         document_id=document.id,
         status=RunStatus.RUNNING,
@@ -80,6 +87,20 @@ async def run(session: AsyncSession) -> ExtractionRun:
     session.add(extraction_run)
     await session.flush()
     return extraction_run
+
+
+@pytest.fixture
+async def run(session: AsyncSession) -> ExtractionRun:
+    session.add(Entity(id=ENTITY_ID, legal_name="Senus PLC", registered_number="605800"))
+    session.add(Period(id=PERIOD_ID, start_date=date(2024, 7, 1), end_date=date(2025, 6, 30)))
+    await session.flush()
+    return await add_document_with_run(session, "test-document")
+
+
+@pytest.fixture
+async def other_run(session: AsyncSession, run: ExtractionRun) -> ExtractionRun:
+    """A run of a second document, to prove rows can't mix one document with another's run."""
+    return await add_document_with_run(session, "other-document")
 
 
 def build_fact(run: ExtractionRun, *, line_item: str = "turnover", is_preferred: bool) -> Fact:
@@ -200,3 +221,52 @@ async def test_finding_accepts_known_values_and_string_details(
     await session.flush()
 
     assert finding.id is not None
+
+
+async def test_fact_rejects_mixed_basis(session: AsyncSession, run: ExtractionRun) -> None:
+    fact = build_fact(run, is_preferred=False)
+    fact.basis = Basis.MIXED
+    session.add(fact)
+
+    with pytest.raises(IntegrityError, match="ck_facts_basis"):
+        await session.flush()
+
+
+async def test_fact_rejects_page_missing_from_its_document(
+    session: AsyncSession, run: ExtractionRun
+) -> None:
+    fact = build_fact(run, is_preferred=False)
+    fact.page_no = 2
+    session.add(fact)
+
+    with pytest.raises(IntegrityError, match="fk_facts_document_page_document_pages"):
+        await session.flush()
+
+
+async def test_fact_rejects_run_of_another_document(
+    session: AsyncSession, run: ExtractionRun, other_run: ExtractionRun
+) -> None:
+    fact = build_fact(run, is_preferred=False)
+    fact.run_id = other_run.id
+    session.add(fact)
+
+    with pytest.raises(IntegrityError, match="fk_facts_run_document_extraction_runs"):
+        await session.flush()
+
+
+async def test_finding_rejects_run_of_another_document(
+    session: AsyncSession, run: ExtractionRun, other_run: ExtractionRun
+) -> None:
+    session.add(
+        Finding(
+            run_id=other_run.id,
+            document_id=run.document_id,
+            check_code="balance_sheet_balances",
+            severity=FindingSeverity.ERROR,
+            status=FindingStatus.FAILED,
+            message="test",
+        )
+    )
+
+    with pytest.raises(IntegrityError, match="fk_findings_run_document_extraction_runs"):
+        await session.flush()
