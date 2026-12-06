@@ -109,6 +109,11 @@ EXTRACTION_CONSTRAINTS = frozenset(
         "ck_extraction_runs_status",
         "ck_facts_line_item_not_other",
         "ck_facts_unit",
+        "ck_facts_basis",
+        "uq_extraction_runs_id_document_id",
+        "fk_facts_document_page_document_pages",
+        "fk_facts_run_document_extraction_runs",
+        "fk_findings_run_document_extraction_runs",
         "ck_findings_status",
         "ck_findings_severity",
     }

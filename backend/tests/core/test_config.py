@@ -10,9 +10,28 @@ VALID_DATABASE_URL = "postgresql+asyncpg://u:p@localhost:5432/db"
 VALID_DSN = PostgresDsn(VALID_DATABASE_URL)
 
 
+# Variables the LLM and document-store tests assert defaults for; a developer's shell may set them.
+LLM_AND_STORE_VARIABLES = (
+    "ANTHROPIC_API_KEY",
+    "LLM_EXTRACTION_MODEL",
+    "LLM_REASONING_MODEL",
+    "LLM_TIMEOUT_SECONDS",
+    "LLM_EXTRACTION_EFFORT",
+    "DOCUMENT_STORE",
+    "DOCUMENT_STORE_PATH",
+    "S3_BUCKET",
+)
+
+
 @pytest.fixture(autouse=True)
 def clear_settings_cache() -> None:
     load_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def clear_llm_and_store_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    for variable in LLM_AND_STORE_VARIABLES:
+        monkeypatch.delenv(variable, raising=False)
 
 
 def test_settings_rejects_missing_database_url(monkeypatch: pytest.MonkeyPatch) -> None:

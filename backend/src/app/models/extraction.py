@@ -9,10 +9,12 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     Numeric,
     Text,
+    UniqueConstraint,
     Uuid,
     text,
 )
@@ -22,6 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Base, sql_in_list
 from app.models.enums import (
     UNMAPPED_LINE_ITEM,
+    Basis,
     FactUnit,
     FindingSeverity,
     FindingStatus,
@@ -37,6 +40,10 @@ CONFIDENCE_TYPE = Numeric(5, 4)
 
 JsonObject = dict[str, object]
 
+# A fact is for the group or the company alone, never `mixed`: a mixed document's statements
+# each carry their own basis. The preferred-fact index keys on this, so it must be exact.
+FACT_BASES = (Basis.CONSOLIDATED.value, Basis.COMPANY.value)
+
 
 class ExtractionRun(Base):
     """One extraction of one document, with what's needed to reproduce it (ADR-0005)."""
@@ -46,6 +53,9 @@ class ExtractionRun(Base):
         CheckConstraint(f"status IN {sql_in_list(enum_values(RunStatus))}", name="status"),
         CheckConstraint(f"trigger IN {sql_in_list(enum_values(RunTrigger))}", name="trigger"),
         CheckConstraint("input_tokens >= 0 AND output_tokens >= 0", name="tokens_non_negative"),
+        # The target of the facts' and findings' composite keys: a row's run must be a run of
+        # the same document.
+        UniqueConstraint("id", "document_id", name="uq_extraction_runs_id_document_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -75,6 +85,7 @@ class Fact(Base):
     __table_args__ = (
         CheckConstraint(f"line_item <> '{UNMAPPED_LINE_ITEM}'", name="line_item_not_other"),
         CheckConstraint(f"unit IN {sql_in_list(enum_values(FactUnit))}", name="unit"),
+        CheckConstraint(f"basis IN {sql_in_list(FACT_BASES)}", name="basis"),
         CheckConstraint("confidence >= 0 AND confidence <= 1", name="confidence_range"),
         CheckConstraint("page_no > 0", name="page_no_positive"),
         # Exactly one preferred fact per key (AC-9); the others stay for cross-checks.
@@ -87,11 +98,23 @@ class Fact(Base):
             unique=True,
             postgresql_where=text("is_preferred"),
         ),
+        # Provenance (CLAUDE.md §2.1): the cited page exists in the same document, and the run
+        # that produced the fact extracted that document.
+        ForeignKeyConstraint(
+            ["document_id", "page_no"],
+            ["document_pages.document_id", "document_pages.page_no"],
+            name="fk_facts_document_page_document_pages",
+        ),
+        ForeignKeyConstraint(
+            ["run_id", "document_id"],
+            ["extraction_runs.id", "extraction_runs.document_id"],
+            name="fk_facts_run_document_extraction_runs",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id"), index=True)
-    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("extraction_runs.id"), index=True)
+    run_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
     line_item: Mapped[str] = mapped_column(Text)
     label_as_printed: Mapped[str] = mapped_column(Text)
     period_as_printed: Mapped[str] = mapped_column(Text)
@@ -120,10 +143,15 @@ class Finding(Base):
         CheckConstraint(
             f"severity IN {sql_in_list(enum_values(FindingSeverity))}", name="severity"
         ),
+        ForeignKeyConstraint(
+            ["run_id", "document_id"],
+            ["extraction_runs.id", "extraction_runs.document_id"],
+            name="fk_findings_run_document_extraction_runs",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("extraction_runs.id"), index=True)
+    run_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
     document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id"), index=True)
     check_code: Mapped[str] = mapped_column(Text)
     severity: Mapped[str] = mapped_column(Text)
