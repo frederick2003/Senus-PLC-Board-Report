@@ -168,6 +168,7 @@ erDiagram
   extraction_runs ||--o{ findings : raised
   documents ||--o{ facts : "source of"
   documents ||--o{ findings : about
+  periods ||--o{ findings : "checked for"
 
   entities { text id PK; text legal_name; text registered_number }
   periods { text id PK; date start_date; date end_date }
@@ -175,7 +176,7 @@ erDiagram
   document_pages { uuid document_id FK; int page_no; text text; text text_source; uuid ocr_run_id FK; text ocr_model; text ocr_prompt_version }
   extraction_runs { uuid id PK; uuid document_id FK; text status; text trigger; text owner; timestamptz started_at; timestamptz finished_at; timestamptz heartbeat_at; text input_sha256; jsonb prompt_versions; text schema_version; jsonb models_used; int input_tokens; int output_tokens; numeric cost_usd; text error }
   facts { uuid id PK; uuid document_id FK; uuid run_id FK; text line_item; text label_as_printed; text period_as_printed; text period_id FK; text entity_id FK; text basis; numeric value; text unit; text value_as_printed; text unit_as_printed; int page_no; bool column_checked; text snippet; numeric confidence; text model_id; bool is_preferred }
-  findings { uuid id PK; uuid run_id FK; uuid document_id FK; text check_code; text severity; text status; text period_id; text message; jsonb details }
+  findings { uuid id PK; uuid run_id FK; uuid document_id FK; text check_code; text severity; text status; text period_id FK; text message; jsonb details }
 ```
 
 - `facts.value` is `NUMERIC(20,4)`; `unit` is `EUR`, `count` or `percent`. No floats anywhere (CLAUDE.md §3).
@@ -183,7 +184,10 @@ erDiagram
 - Constraints:
   - a unique partial index on `facts (line_item, period_id, entity_id, basis) WHERE is_preferred`, and a check that `line_item` is never `other`;
   - `document_pages` has primary key `(document_id, page_no)`;
-  - `extraction_runs.status` is checked against its five values.
+  - `extraction_runs.status` is checked against its five values (`queued`, `running`, `succeeded`, `failed`, `interrupted`, ADR-0005), and `trigger` against `cli` and `upload`;
+  - the other closed sets are checked too: `documents.basis`, `status` and `financial_data` (the catalogue's values), and `document_pages.text_source` (`text_layer`, `vision_ocr`);
+  - `findings.period_id` is a foreign key to `periods` (added in T1, so a finding can't name an unknown period).
+- Nullability follows the catalogue: `documents.catalog_id` is null for an uncatalogued upload (005); `basis`, `period_id`, `unit` and `audited` are null where the catalogue has no value; `entities.registered_number` is null for the UK subsidiaries. Constraint names follow the naming convention in `app/models/base.py`.
 - One Alembic revision, `0002_extraction_model`, with a working `downgrade()`. `entities` and `periods` are seeded from the catalogue by `ingest`, not by the migration.
 
 ### 3. Canonical line items and labels
@@ -253,9 +257,9 @@ Groups are Linear issues (`[S3] 004 G<k>`). Order: G1 → G2 → G3 → G4 → G
 
 ### G1: Data model and ingest (AC-1, AC-2): target Mon 7 Dec
 
-- [ ] T1 Migration `0002_extraction_model`, ORM models and the ERD in this spec. *Test:* the migration upgrades and downgrades (integration).
+- [x] T1 Migration `0002_extraction_model`, ORM models and the ERD in this spec. *Test:* the migration upgrades and downgrades (integration). *Evidence:* `tests/migrations/test_migrations.py` (`test_extraction_model_upgrade_creates_tables_and_constraints`, `test_extraction_model_downgrade_to_0001_removes_tables`, `test_orm_models_match_migrated_schema`) and `tests/models/test_extraction_constraints.py`, green in `ci/scripts/backend-check.sh` (SEN-52).
 - [ ] T2 `DocumentStore` (local and S3), the catalogue loader (Pydantic over `data-catalog.yaml`), and the `ingest` stage and CLI command. *Test:* AC-1 and AC-2 tests.
-- [ ] T3 Settings, `.env.example` and the `anthropic` dependency. *Test:* settings load.
+- [x] T3 Settings, `.env.example` and the `anthropic` dependency. *Test:* settings load. *Evidence:* `tests/core/test_config.py` (defaults, environment, key never in `repr`, `s3` without a bucket rejected), green in `ci/scripts/backend-check.sh` (SEN-52).
 
 ### G2: Parse and OCR (AC-3, AC-12): target Tue 8 Dec
 

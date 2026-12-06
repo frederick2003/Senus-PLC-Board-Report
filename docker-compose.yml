@@ -55,6 +55,15 @@ services:
       LOG_JSON: ${LOG_JSON:-true}
       DB_READY_TIMEOUT_SECONDS: ${DB_READY_TIMEOUT_SECONDS:-2.0}
       RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
+      # Optional until extraction runs; empty means unset (Settings treats "" as None).
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_EXTRACTION_MODEL: ${LLM_EXTRACTION_MODEL:-claude-sonnet-5-5}
+      LLM_REASONING_MODEL: ${LLM_REASONING_MODEL:-claude-opus-5-5}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-300}
+      LLM_EXTRACTION_EFFORT: ${LLM_EXTRACTION_EFFORT:-medium}
+      DOCUMENT_STORE: ${DOCUMENT_STORE:-local}
+      DOCUMENT_STORE_PATH: ${DOCUMENT_STORE_PATH:-var/documents}
+      S3_BUCKET: ${S3_BUCKET:-}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:

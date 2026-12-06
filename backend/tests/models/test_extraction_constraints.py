@@ -1,0 +1,202 @@
+"""The database itself enforces the spec 004 Design §2 rules, whatever code writes to it."""
+
+from collections.abc import AsyncIterator
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from app.models import Document, Entity, ExtractionRun, Fact, Finding, Period
+from app.models.enums import (
+    UNMAPPED_LINE_ITEM,
+    Basis,
+    DocumentStatus,
+    FactUnit,
+    FinancialData,
+    FindingSeverity,
+    FindingStatus,
+    RunStatus,
+    RunTrigger,
+)
+
+pytestmark = pytest.mark.integration
+
+ENTITY_ID = "senus-plc"
+PERIOD_ID = "FY2025"
+
+
+@pytest.fixture
+async def session(migrated_database_url: str) -> AsyncIterator[AsyncSession]:
+    """A session inside one outer transaction that is rolled back, so tests leave no rows."""
+    engine = create_async_engine(migrated_database_url, poolclass=NullPool)
+    try:
+        async with engine.connect() as connection:
+            transaction = await connection.begin()
+            # Flushes inside the test become savepoints, so an expected IntegrityError
+            # rolls back only that flush.
+            async with AsyncSession(
+                bind=connection, join_transaction_mode="create_savepoint"
+            ) as session:
+                yield session
+            await transaction.rollback()
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture
+async def run(session: AsyncSession) -> ExtractionRun:
+    session.add(Entity(id=ENTITY_ID, legal_name="Senus PLC", registered_number="605800"))
+    session.add(Period(id=PERIOD_ID, start_date=date(2024, 7, 1), end_date=date(2025, 6, 30)))
+    # The models declare no relationships, so the parents are flushed before their children.
+    await session.flush()
+    document = Document(
+        catalog_id="test-document",
+        sha256="0" * 64,
+        media_type="application/pdf",
+        pages=3,
+        text_layer=True,
+        doc_type="annual_report",
+        entity_id=ENTITY_ID,
+        basis=Basis.CONSOLIDATED,
+        period_id=PERIOD_ID,
+        unit="EUR",
+        audited=True,
+        status=DocumentStatus.FINAL,
+        financial_data=FinancialData.PRIMARY,
+        storage_key="documents/test.pdf",
+    )
+    session.add(document)
+    await session.flush()
+    extraction_run = ExtractionRun(
+        document_id=document.id,
+        status=RunStatus.RUNNING,
+        trigger=RunTrigger.CLI,
+        input_sha256=document.sha256,
+    )
+    session.add(extraction_run)
+    await session.flush()
+    return extraction_run
+
+
+def build_fact(run: ExtractionRun, *, line_item: str = "turnover", is_preferred: bool) -> Fact:
+    return Fact(
+        document_id=run.document_id,
+        run_id=run.id,
+        line_item=line_item,
+        label_as_printed="Turnover",
+        period_as_printed="30 June 2025",
+        period_id=PERIOD_ID,
+        entity_id=ENTITY_ID,
+        basis=Basis.CONSOLIDATED,
+        value=Decimal("836991"),
+        unit=FactUnit.EUR,
+        value_as_printed="836,991",
+        unit_as_printed="€",
+        page_no=1,
+        column_checked=True,
+        snippet="Turnover 836,991",
+        confidence=Decimal("0.95"),
+        model_id="fake-model",
+        is_preferred=is_preferred,
+    )
+
+
+async def test_fact_value_round_trips_as_exact_decimal(
+    session: AsyncSession, run: ExtractionRun
+) -> None:
+    fact = build_fact(run, is_preferred=True)
+    fact.value = Decimal("-124837.5")
+    session.add(fact)
+    await session.flush()
+
+    # A column select reads the stored value from Postgres, not the identity map.
+    stored_value = await session.scalar(select(Fact.value).where(Fact.id == fact.id))
+
+    assert stored_value == Decimal("-124837.5000")
+    assert isinstance(stored_value, Decimal)
+
+
+async def test_fact_rejects_other_line_item(session: AsyncSession, run: ExtractionRun) -> None:
+    session.add(build_fact(run, line_item=UNMAPPED_LINE_ITEM, is_preferred=False))
+
+    with pytest.raises(IntegrityError, match="ck_facts_line_item_not_other"):
+        await session.flush()
+
+
+async def test_fact_rejects_unknown_unit(session: AsyncSession, run: ExtractionRun) -> None:
+    fact = build_fact(run, is_preferred=False)
+    fact.unit = "GBP"
+    session.add(fact)
+
+    with pytest.raises(IntegrityError, match="ck_facts_unit"):
+        await session.flush()
+
+
+async def test_only_one_preferred_fact_per_key(session: AsyncSession, run: ExtractionRun) -> None:
+    session.add(build_fact(run, is_preferred=True))
+    await session.flush()
+    session.add(build_fact(run, is_preferred=True))
+
+    with pytest.raises(IntegrityError, match="uq_facts_preferred_key"):
+        await session.flush()
+
+
+async def test_non_preferred_facts_may_share_a_key(
+    session: AsyncSession, run: ExtractionRun
+) -> None:
+    session.add_all(
+        [
+            build_fact(run, is_preferred=True),
+            build_fact(run, is_preferred=False),
+            build_fact(run, is_preferred=False),
+        ]
+    )
+
+    await session.flush()
+
+
+async def test_run_rejects_unknown_status(session: AsyncSession, run: ExtractionRun) -> None:
+    run.status = "paused"
+
+    with pytest.raises(IntegrityError, match="ck_extraction_runs_status"):
+        await session.flush()
+
+
+async def test_finding_rejects_unknown_severity(session: AsyncSession, run: ExtractionRun) -> None:
+    session.add(
+        Finding(
+            run_id=run.id,
+            document_id=run.document_id,
+            check_code="balance_sheet_balances",
+            severity="fatal",
+            status=FindingStatus.FAILED,
+            message="test",
+        )
+    )
+
+    with pytest.raises(IntegrityError, match="ck_findings_severity"):
+        await session.flush()
+
+
+async def test_finding_accepts_known_values_and_string_details(
+    session: AsyncSession, run: ExtractionRun
+) -> None:
+    finding = Finding(
+        run_id=run.id,
+        document_id=run.document_id,
+        check_code="balance_sheet_balances",
+        severity=FindingSeverity.ERROR,
+        status=FindingStatus.FAILED,
+        period_id=PERIOD_ID,
+        message="Net assets do not equal equity",
+        details={"expected": "-15575", "actual": "-15574", "fact_ids": []},
+    )
+    session.add(finding)
+
+    await session.flush()
+
+    assert finding.id is not None
