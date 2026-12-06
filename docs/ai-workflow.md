@@ -315,3 +315,13 @@ How AI tools were used to build this project: what each was asked, what was kept
   - The Sprint 2 review and a draft retro; Sprint 3's entry conditions marked as met.
 - **Changed along the way:** CloudWatch billing alerts couldn't be enabled on the account. Instead of guessing further, the agent proposed on SEN-48 that spec 003 AC-5 use `aws_budgets_budget` and import the existing Budget. The founder decides.
 - **Mistakes caught:** the founder landed on an unfamiliar `settings.aws.com` address. The agent didn't vouch for it, and sent them to type `console.aws.amazon.com` directly before entering root credentials.
+
+### 6 Dec 2026: Spec 003 G1, Terraform foundation (SEN-48)
+
+- **Asked:** write `infra/bootstrap` and `infra/prod` (T1–T3) with the founder's 6 Dec changes: an imported AWS Budget instead of the billing alarm, and lean sizing (`t3.small`, 2 GB swap, 20 GB, ECR keeps 5, USD 25).
+- **Agents:** a Claude Code subagent in its own worktree (`.claude/worktrees/sen-48-terraform`). Terraform and tflint ran from pinned Docker images (`hashicorp/terraform:1.10.5`, `tflint:v0.55.1` with the aws ruleset 0.38.0), since neither is installed locally. No AWS credentials were used; no `plan` or `apply`.
+- **Kept:**
+  - The Budget adopted with an `import` block keyed on the caller's account ID, which `validate` accepts.
+  - `GetParametersByPath` needs the path ARN itself, so the SSM allow and the deny's `NotResource` both name `parameter/senus/prod` as well as `parameter/senus/prod/*` (spec §3 updated).
+  - The instance ignores AMI changes, so a newer AL2023 image never replaces the host that holds Postgres.
+- **Gotcha:** the `aws/ssm` KMS key only exists after the account's first SecureString, so the runbook puts the SSM parameters before the prod `plan`.
