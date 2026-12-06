@@ -4,7 +4,7 @@
 | --- | --- |
 | **Dates** | Mon 30 Nov – Sun 6 Dec 2026 |
 | **Goal** | Spec 002 ships: the `Jenkins` check is required, documented and signed off. The corpus is catalogued, and the decisions that block ingestion are recorded. Spec 004 (ingestion and parsing) is approved, so its tasks can start. |
-| **Status** | **Confirmed** 1 Dec 2026 by the founder, as proposed (SEN-43). **Re-scoped 3 Dec** for the 21 Dec deadline (SEN-45, see Re-plan) |
+| **Status** | **Confirmed** 1 Dec 2026 by the founder, as proposed (SEN-43). **Re-scoped 3 Dec** for the 21 Dec deadline (SEN-45, see Re-plan). **Closed Sun 6 Dec 2026**: goal met |
 | **Linear** | Team document "Sprint 2: Ship CI, catalogue the corpus, plan ingestion"; issues prefixed `[S2]` |
 
 Sprint 1's retro says to put corpus and decision work **before** a spec's tasks, because the ADRs and chores lost to spec 002 two sprints running. So C-1, ADR-0005 and ADR-0006 lead this sprint. Spec 002 needs only T10 and T11 now; T9 is in review. Spec 004 is committed only as far as an approved spec.
@@ -31,9 +31,9 @@ Re-scoped 3 Dec. Order for the rest of the week: decisions first, because specs 
 | --- | --- | --- | --- | --- |
 | C-1 | Document catalogue `data-catalog.yaml` for all source files | Chore | SEN-20 | **Done** (PR #38) |
 | RP | Re-plan to the 21 Dec deadline: CLAUDE.md, specs README, sprint files, CodeRabbit config, Linear | Chore | SEN-45 | **Done** (PR #39) |
-| C-4 | **Changed 3 Dec:** create an Anthropic API key with a monthly spend limit, make a smoke call, and set an AWS billing alarm. Founder step, **by Fri 4 Dec** | Chore | SEN-28 | Not started |
-| ADRs | Short ADRs in one PR: ADR-0003 Terraform (SEN-22), ADR-0004 app-managed JWT (SEN-23), ADR-0005 in-process runner (SEN-24), ADR-0009 EC2 + compose with Jenkins local (SEN-46), ADR-0010 Anthropic API (SEN-47) | ADR | SEN-22, 23, 24, 46, 47 | Accepted 3 Dec, PR #40 |
-| 002 | Jenkins CI: T10 trimmed to the runbook and README CI section (SEN-39), T11 sign-off (SEN-40); then Project 002 Completed | Spec | Project 002 | T0–T11 done; every AC verified (PR #44, in review). Ships on merge |
+| C-4 | **Changed 3 Dec:** create an Anthropic API key with a monthly spend limit, make a smoke call, and set an AWS billing alarm. Founder step, **by Fri 4 Dec** | Chore | SEN-28 | **Done** 6 Dec (2 days late): key, spend limit, smoke call passed, $50 AWS Budget. CloudWatch billing alerts can't be enabled on this account, so the spec 003 AC-5 change is proposed on SEN-48 |
+| ADRs | Short ADRs in one PR: ADR-0003 Terraform (SEN-22), ADR-0004 app-managed JWT (SEN-23), ADR-0005 in-process runner (SEN-24), ADR-0009 EC2 + compose with Jenkins local (SEN-46), ADR-0010 Anthropic API (SEN-47) | ADR | SEN-22, 23, 24, 46, 47 | **Done**: accepted 3 Dec (PR #40) |
+| 002 | Jenkins CI: T10 trimmed to the runbook and README CI section (SEN-39), T11 sign-off (SEN-40); then Project 002 Completed | Spec | Project 002 | **Done**: shipped 4 Dec (PR #44), Project 002 Completed |
 | 003 | Deploy skeleton: `spec.md` **approved** | Spec | Project 003 | **Approved** 3 Dec (PR #41) |
 | 004 | Extraction pipeline (ingestion, parsing and extraction merged): `spec.md` **approved** | Spec | Project 004 | **Approved** 3 Dec (PR #41) |
 | B-1 | Flaky `app/error.test.tsx` under host load | Bug | SEN-44 | **Done** (PR #43): cause measured (CPU contention on the shared VM), CI time budgets |
@@ -87,15 +87,36 @@ Pipeline, metrics and auth implementation. AWS resources other than the billing 
   - **Timings:** cold 18 min 51 s, warm 3 min 43 s.
   - **AC-16:** red named stage on throwaway PR #45.
   - Every AC verified, and spec 002 marked Shipped.
-- **Sat 5 Dec:**
-- **Sun 6 Dec:**
+- **Sat 5 Dec:** no progress (no session).
+- **Sun 6 Dec:** C-4 (SEN-28) done with the founder: Anthropic API key (a plain key, since the app reads it from `.env` and SSM), monthly spend limit, smoke call to `claude-sonnet-5-5` passed, and a $50 monthly AWS Budget. CloudWatch billing alerts couldn't be enabled on the account, so a Budget-based AC-5 is proposed on SEN-48. Sprint closed.
 
 ## Sprint review
 
-_At sprint close (CLAUDE.md §8): what was shown, which ACs were met, evidence links, and what was carried over and why._
+_Closed Sun 6 Dec 2026. Linear: "Sprint 2: Ship CI, catalogue the corpus, plan ingestion" (SEN team document)._
+
+**Goal:** met. Spec 002 shipped with the `Jenkins` check required, the corpus is catalogued, the ingestion decisions are recorded as ADRs, and specs 003 and 004 are approved.
+
+| Committed | Done | Carried to Sprint 3 |
+| --- | --- | --- |
+| 10 items (re-scoped 3 Dec) | 10 | 0 |
+
+Stretch: 003 G1 (Terraform) not started. It is already committed in Sprint 3 (SEN-48).
+
+**Outcome per item:**
+- **C-1** catalogue: PR #38. **RP** re-plan: PR #39. **ADRs** 0003, 0004, 0005, 0009, 0010: PR #40 (ADR-0011 also accepted, PR #41).
+- **002** Jenkins CI: T8–T11 done, PRs #35 and #44. Every AC verified, with evidence in `specs/002-jenkins-ci/tasks.md`.
+- **003** and **004** specs: approved 3 Dec, PR #41. Task issues SEN-48 to SEN-56 created.
+- **B-1** flaky test: PR #43. **C-2** and **C-5**: PR #42.
+- **C-4** key and billing: done 6 Dec (SEN-28), 2 days after its due date.
+
+**PRs merged into `dev`:** #35, #37–#44 (9 PRs). #45 was a deliberate red-check PR for AC-16, closed unmerged.
+
+**Scope changes:** the 3 Dec re-plan (SEN-45) re-scoped the sprint for the 21 Dec deadline: C-4 changed from Bedrock access to an Anthropic API key, ADR-0006 moved to Sprint 4, specs 003 and 004 became lean specs, and Sprints 3 and 4 were proposed. B-1 (SEN-44) was added mid-sprint. SEN-57 (orphaned stage containers) was filed for Sprint 3.
 
 ## Retro
 
-- **Keep:**
-- **Change:**
-- **Try:**
+_Drafted by the agent; **confirmed by the founder** on 6 Dec._
+
+- **Keep:** decisions and chores first. All five ADRs and every chore landed this time, and the mid-sprint check was held and produced the re-plan. Reading the source documents before approving spec 004 caught FRS 102, three sign conventions and truncated highlights.
+- **Change:** founder steps still slip. C-4 was open for three sprints and finished two days late; there were no sessions on Mon, Wed or Sat.
+- **Try:** do a founder step as a guided walkthrough at the start of a session. C-4 took about 15 minutes that way. In Sprint 3, check vision OCR on the scans on day 1 of 004 G3.

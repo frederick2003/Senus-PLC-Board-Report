@@ -304,3 +304,14 @@ How AI tools were used to build this project: what each was asked, what was kept
   - The first "cold" build was warm. `docker builder prune -f` keeps cache that existing images use; a true cold build needed `prune -a` plus removing the project's images. The founder approved that.
   - The first redelivery drill was inconclusive. CodeRabbit's PR-description edit sends a `pull_request` event of its own, which built the head before the redelivery arrived. The drill was redone with the relay kept down until CodeRabbit's edits were lost too.
   - Earlier, during planning, Claude claimed the 3 Dec PR-39 incident already proved drill (a). On re-reading the logs it only proved (d), Build Now, because the check came from a manual Build Now.
+
+### 6 Dec 2026: C-4 founder walkthrough and Sprint 2 close (SEN-28)
+
+- **Asked:** whether Sprint 2 was next; then step-by-step instructions for the Anthropic API key, the smoke call and the AWS billing alert; then the sprint close.
+- **Agents:** Claude Code alone, using the `claude-api` skill for the key and smoke-call guidance.
+- **Kept:**
+  - A plain API key, not the `ant` CLI sign-in, because the containers read `ANTHROPIC_API_KEY` from `.env` and EC2 reads it from SSM. The key never entered the chat; the smoke call ran with `$ANTHROPIC_API_KEY` from `.env`.
+  - A $50 monthly AWS Budget, created by hand, as the safety net until Terraform lands.
+  - The Sprint 2 review and a draft retro; Sprint 3's entry conditions marked as met.
+- **Changed along the way:** CloudWatch billing alerts couldn't be enabled on the account. Instead of guessing further, the agent proposed on SEN-48 that spec 003 AC-5 use `aws_budgets_budget` and import the existing Budget. The founder decides.
+- **Mistakes caught:** the founder landed on an unfamiliar `settings.aws.com` address. The agent didn't vouch for it, and sent them to type `console.aws.amazon.com` directly before entering root credentials.

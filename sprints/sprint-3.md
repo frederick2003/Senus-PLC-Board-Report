@@ -4,7 +4,7 @@
 | --- | --- |
 | **Dates** | Mon 7 – Sun 13 Dec 2026 |
 | **Goal** | The current app is live on an HTTPS URL by **Tue 8 Dec** (spec 003). By **Fri 11 Dec**, all 18 catalogued documents are extracted into Postgres, with full provenance and stored validation findings, and accuracy is reported against the eval set (spec 004). Spec 005 is approved. |
-| **Status** | **Proposed** 3 Dec 2026 at the re-plan (SEN-45). The founder confirms at the Sprint 2 close. Specs 003 and 004 Approved 3 Dec; task issues SEN-48 to SEN-56 created |
+| **Status** | **Confirmed** 6 Dec 2026 by the founder at the Sprint 2 close (proposed 3 Dec at the re-plan, SEN-45). Specs 003 and 004 Approved 3 Dec; task issues SEN-48 to SEN-56 created |
 | **Linear** | Team document "Sprint 3: Skeleton live, extraction end to end"; issues prefixed `[S3]` |
 
 The 21 Dec deadline leaves two build sprints (CLAUDE.md §8). This one carries the riskiest work: the deploy, the scanned PDFs, and the accuracy of extraction. It goes first so problems surface with a week to spare.
@@ -13,6 +13,8 @@ The 21 Dec deadline leaves two build sprints (CLAUDE.md §8). This one carries t
 - specs 003 and 004 Approved;
 - ADR-0003, 0004, 0005, 0009 and 0010 Accepted;
 - the Anthropic API key working (SEN-28).
+
+**All three were met on Sun 6 Dec** (SEN-28 done at the Sprint 2 close). One open point for 003 G1: CloudWatch billing alerts can't be enabled on the AWS account, so AC-5's alarm is to become an AWS Budget (`aws_budgets_budget`, importing the one made by hand). **Decided by the founder on 6 Dec** (SEN-48); spec 003 is changed in the G1 PR.
 
 If one is missing on Monday, it is the first job.
 
