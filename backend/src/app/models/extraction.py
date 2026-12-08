@@ -21,7 +21,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base, sql_in_list
+from app.models.base import Base, EnumText, sql_in_list
 from app.models.enums import (
     UNMAPPED_LINE_ITEM,
     Basis,
@@ -60,8 +60,8 @@ class ExtractionRun(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id"), index=True)
-    status: Mapped[str] = mapped_column(Text, index=True)
-    trigger: Mapped[str] = mapped_column(Text)
+    status: Mapped[RunStatus] = mapped_column(EnumText(RunStatus), index=True)
+    trigger: Mapped[RunTrigger] = mapped_column(EnumText(RunTrigger))
     # `<hostname>:<pid>` of the process running it: the load fence checks it (ADR-0005).
     owner: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -120,9 +120,9 @@ class Fact(Base):
     period_as_printed: Mapped[str] = mapped_column(Text)
     period_id: Mapped[str] = mapped_column(ForeignKey("periods.id"))
     entity_id: Mapped[str] = mapped_column(ForeignKey("entities.id"))
-    basis: Mapped[str] = mapped_column(Text)
+    basis: Mapped[Basis] = mapped_column(EnumText(Basis))
     value: Mapped[Decimal] = mapped_column(FACT_VALUE_TYPE)
-    unit: Mapped[str] = mapped_column(Text)
+    unit: Mapped[FactUnit] = mapped_column(EnumText(FactUnit))
     value_as_printed: Mapped[str] = mapped_column(Text)
     unit_as_printed: Mapped[str] = mapped_column(Text)
     page_no: Mapped[int] = mapped_column(Integer)
@@ -154,8 +154,8 @@ class Finding(Base):
     run_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
     document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id"), index=True)
     check_code: Mapped[str] = mapped_column(Text)
-    severity: Mapped[str] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(Text)
+    severity: Mapped[FindingSeverity] = mapped_column(EnumText(FindingSeverity))
+    status: Mapped[FindingStatus] = mapped_column(EnumText(FindingStatus))
     period_id: Mapped[str | None] = mapped_column(ForeignKey("periods.id"))
     message: Mapped[str] = mapped_column(Text)
     # Fact IDs and expected and actual values, all as strings, so no amount passes through float.

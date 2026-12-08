@@ -326,3 +326,13 @@ How AI tools were used to build this project: what each was asked, what was kept
   - The CHECK constraints are built from the same `StrEnum`s the code uses, so the Python values and the database can't drift.
 - **Changed along the way:** the spec's ERD had `findings.period_id` as plain text; it became a foreign key to `periods`, and the spec was updated in the same PR.
 - **Mistakes caught:** the models declare no ORM relationships, so the unit of work didn't order inserts by foreign key; the constraint tests flush parents first.
+
+### 8 Dec 2026: CodeRabbit findings on PR #48 (SEN-52)
+
+- **Asked:** trigger CodeRabbit on every open PR (all three had been skipped by its free-tier review limit on 6 Dec), then fix the findings on #48.
+- **Agents:** Claude Code alone.
+- **Kept:**
+  - `document_pages` now enforces OCR provenance in the database: a CHECK that the three OCR fields are all set for `vision_ocr` and all null for `text_layer`, and a composite foreign key `(ocr_run_id, document_id)` to `extraction_runs`, the same pattern as `facts` and `findings`. Migration 0002 was edited in place because it hasn't merged.
+  - The closed-value columns are typed with their `StrEnum`s through a small `EnumText` type (still `TEXT` in Postgres, so no schema change). Writes pass through unchanged, so the CHECK stays the only place a value is rejected, and the constraint tests still exercise it.
+- **Already fixed:** CodeRabbit's 6 Dec finding about settings tests reading the developer's environment was fixed in `cc86c13`.
+- **Gotcha:** a `uv run` sync failed with "Access is denied" on the venv's `dist-info`, because OneDrive locks it, and left the editable install half removed. Re-running `uv sync` fixed it.
