@@ -12,6 +12,7 @@ from source_corpus import (
     DUPLICATE_PATH,
     FIXTURE_DOCX_NAMED_PDF_BYTES,
     FIXTURE_PDF_BYTES,
+    PRESS_RELEASE_PATH,
     SourceCorpus,
     build_source_corpus,
     sha256_of,
@@ -71,6 +72,12 @@ async def count_rows(
 ) -> int:
     async with session_factory() as session:
         return int(await session.scalar(select(func.count()).select_from(model)) or 0)
+
+
+def list_stored_files(store: LocalDocumentStore) -> list[Path]:
+    if not store.root.exists():
+        return []
+    return [path for path in store.root.rglob("*") if path.is_file()]
 
 
 async def test_ingest_registers_documents_and_seeds_reference_data(
@@ -173,14 +180,17 @@ async def test_ingest_hash_mismatch_names_file_and_registers_nothing(
     store: LocalDocumentStore,
     source_corpus: SourceCorpus,
 ) -> None:
-    write_source_file(source_corpus.source_dir, ANNUAL_REPORT_PATH, b"%PDF-1.7\n% tampered\n")
+    # The press release is catalogued after the annual report, so a stage that stored each file
+    # as it verified it would already have written the annual report when this mismatch is found.
+    write_source_file(source_corpus.source_dir, PRESS_RELEASE_PATH, b"%PDF-1.7\n% tampered\n")
 
-    with pytest.raises(SourceHashMismatch, match=ANNUAL_REPORT_PATH):
+    with pytest.raises(SourceHashMismatch, match=PRESS_RELEASE_PATH):
         await run_ingest(session_factory, store, source_corpus)
 
     assert await fetch_documents(session_factory) == []
     assert await count_rows(session_factory, Entity) == 0
-    assert not await store.contains(build_storage_key(sha256_of(FIXTURE_DOCX_NAMED_PDF_BYTES)))
+    assert await count_rows(session_factory, Period) == 0
+    assert list_stored_files(store) == []
 
 
 async def test_ingest_missing_file_names_it(

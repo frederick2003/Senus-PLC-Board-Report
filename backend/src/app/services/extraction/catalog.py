@@ -5,6 +5,7 @@ fails loudly instead of being ignored. Cross-references (a document's entity and
 `supersedes`) are checked when the catalogue loads.
 """
 
+from collections.abc import Hashable
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Self
@@ -30,13 +31,24 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class CatalogEntity(BaseModel):
-    # Entities carry descriptive history (former names, roles) that ingest doesn't store.
-    model_config = ConfigDict(extra="ignore", frozen=True)
+class CatalogFormerName(StrictModel):
+    name: str
+    # `from` is a Python keyword, so the field reads the YAML key through an alias.
+    from_date: date | None = Field(default=None, alias="from")
+    until: date | None = None
+
+
+class CatalogEntity(StrictModel):
+    """An entity, with descriptive history that ingest validates but doesn't store."""
 
     id: str
     legal_name: str
     registered_number: str | None = None
+    jurisdiction: str | None = None
+    role: str | None = None
+    incorporated: date | None = None
+    former_names: tuple[CatalogFormerName, ...] = ()
+    notes: str | None = None
 
 
 class CatalogPeriod(StrictModel):
@@ -153,6 +165,33 @@ class Catalog(StrictModel):
         return self
 
 
+class UniqueKeySafeLoader(yaml.SafeLoader):
+    """`SafeLoader` that rejects a mapping key given twice.
+
+    Plain YAML keeps the last value of a repeated key, so a second `sha256:` line in a
+    hand-edited entry would silently replace the hash that ingest verifies against.
+    """
+
+    def construct_mapping(
+        self, node: yaml.MappingNode, deep: bool = False
+    ) -> dict[Hashable, object]:
+        seen_keys: set[Hashable] = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            # An unhashable key is left for SafeLoader to reject with its own error.
+            if not isinstance(key, Hashable):
+                continue
+            if key in seen_keys:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping",
+                    node.start_mark,
+                    f"found duplicate key {key!r}",
+                    key_node.start_mark,
+                )
+            seen_keys.add(key)
+        return super().construct_mapping(node, deep=deep)
+
+
 def parse_catalog(catalog_yaml: str) -> Catalog:
     """Parse catalogue YAML text into a validated `Catalog`.
 
@@ -160,8 +199,8 @@ def parse_catalog(catalog_yaml: str) -> Catalog:
         CatalogInvalid: if the YAML is malformed or doesn't match the catalogue schema.
     """
     try:
-        # safe_load builds plain data only; the catalogue never needs arbitrary Python objects.
-        raw_catalog = yaml.safe_load(catalog_yaml)
+        # A SafeLoader builds plain data only; the catalogue never needs arbitrary Python objects.
+        raw_catalog = yaml.load(catalog_yaml, Loader=UniqueKeySafeLoader)  # noqa: S506 (a SafeLoader)
         return Catalog.model_validate(raw_catalog)
     except (yaml.YAMLError, ValidationError) as error:
         raise CatalogInvalid(f"data catalogue is invalid: {error}") from error

@@ -62,6 +62,34 @@ def test_parse_catalog_rejects_unknown_document_field() -> None:
         parse_catalog(catalog_yaml)
 
 
+def test_parse_catalog_rejects_unknown_entity_field() -> None:
+    catalog_yaml = render_catalog_yaml().replace(
+        "    legal_name: Loamin Ltd\n", "    legal_name: Loamin Ltd\n    registred_number: SC1\n"
+    )
+
+    with pytest.raises(CatalogInvalid, match="registred_number"):
+        parse_catalog(catalog_yaml)
+
+
+def test_parse_catalog_rejects_unknown_former_name_field() -> None:
+    catalog_yaml = render_catalog_yaml().replace(
+        "        until: 2025-12-10\n", "        untill: 2025-12-10\n"
+    )
+
+    with pytest.raises(CatalogInvalid, match="untill"):
+        parse_catalog(catalog_yaml)
+
+
+def test_parse_catalog_rejects_duplicate_mapping_key() -> None:
+    # Plain YAML would keep the second hash and pass validation.
+    catalog_yaml = render_catalog_yaml().replace(
+        "    sha256: ", f"    sha256: {'0' * 64}\n    sha256: ", 1
+    )
+
+    with pytest.raises(CatalogInvalid, match="duplicate key 'sha256'"):
+        parse_catalog(catalog_yaml)
+
+
 def test_parse_catalog_rejects_unknown_entity_reference() -> None:
     catalog_yaml = render_catalog_yaml().replace("entity: senus-plc", "entity: senus-ltd", 1)
 
@@ -77,7 +105,7 @@ def test_parse_catalog_rejects_malformed_sha256() -> None:
 
 
 def test_parse_catalog_rejects_python_object_tags() -> None:
-    # safe_load refuses tags that would construct arbitrary Python objects.
+    # The SafeLoader subclass still refuses tags that would construct arbitrary Python objects.
     catalog_yaml = "schema_version: !!python/object/apply:os.system ['echo unsafe']\n"
 
     with pytest.raises(CatalogInvalid):
