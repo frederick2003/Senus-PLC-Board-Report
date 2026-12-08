@@ -56,6 +56,11 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
+# The one writable path: the local document store (DOCUMENT_STORE=local, spec 004 AC-1).
+# Compose mounts a named volume here; an empty named volume copies this directory's owner,
+# so the app user can write to it.
+RUN mkdir -p /app/var/documents && chown app:app /app/var/documents
+
 USER app
 
 EXPOSE 8000
