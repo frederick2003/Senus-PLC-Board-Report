@@ -225,7 +225,7 @@ async def test_finding_accepts_known_values_and_string_details(
 
 async def test_fact_rejects_mixed_basis(session: AsyncSession, run: ExtractionRun) -> None:
     fact = build_fact(run, is_preferred=False)
-    fact.basis = Basis.MIXED
+    fact.basis = Basis.MIXED  # type: ignore[assignment]  # the CHECK must reject what mypy would
     session.add(fact)
 
     with pytest.raises(IntegrityError, match="ck_facts_basis"):

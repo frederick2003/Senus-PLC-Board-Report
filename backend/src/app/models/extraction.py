@@ -3,6 +3,7 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal, get_args
 
 from sqlalchemy import (
     Boolean,
@@ -42,7 +43,8 @@ JsonObject = dict[str, object]
 
 # A fact is for the group or the company alone, never `mixed`: a mixed document's statements
 # each carry their own basis. The preferred-fact index keys on this, so it must be exact.
-FACT_BASES = (Basis.CONSOLIDATED.value, Basis.COMPANY.value)
+type FactBasis = Literal[Basis.CONSOLIDATED, Basis.COMPANY]
+FACT_BASES: tuple[str, ...] = tuple(basis.value for basis in get_args(FactBasis.__value__))
 
 
 class ExtractionRun(Base):
@@ -120,7 +122,7 @@ class Fact(Base):
     period_as_printed: Mapped[str] = mapped_column(Text)
     period_id: Mapped[str] = mapped_column(ForeignKey("periods.id"))
     entity_id: Mapped[str] = mapped_column(ForeignKey("entities.id"))
-    basis: Mapped[Basis] = mapped_column(EnumText(Basis))
+    basis: Mapped[FactBasis] = mapped_column(EnumText(Basis))
     value: Mapped[Decimal] = mapped_column(FACT_VALUE_TYPE)
     unit: Mapped[FactUnit] = mapped_column(EnumText(FactUnit))
     value_as_printed: Mapped[str] = mapped_column(Text)
