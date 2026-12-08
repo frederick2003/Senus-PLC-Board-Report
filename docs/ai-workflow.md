@@ -330,3 +330,14 @@ How AI tools were used to build this project: what each was asked, what was kept
   - Content-addressed storage keys (`documents/<sha256>.pdf`) make re-storing a no-op; the S3 store is tested with botocore's `Stubber`, never real AWS.
   - The real-corpus run used a throwaway pgvector container and a temporary store: 18 registered, 1 duplicate skipped, 0 mismatches; the second run changed nothing.
 - **Mistakes caught:** the models declare no ORM relationships, so the unit of work didn't order inserts by foreign key; the constraint tests and `ingest` flush parents first.
+
+### 8 Dec 2026: CodeRabbit findings on PR #48 (SEN-52)
+
+- **Asked:** trigger CodeRabbit on every open PR (all three had been skipped by its free-tier review limit on 6 Dec), then fix the findings on #48.
+- **Agents:** Claude Code alone.
+- **Kept:**
+  - `document_pages` now enforces OCR provenance in the database: a CHECK that the three OCR fields are all set for `vision_ocr` and all null for `text_layer`, and a composite foreign key `(ocr_run_id, document_id)` to `extraction_runs`, the same pattern as `facts` and `findings`. Migration 0002 was edited in place because it hasn't merged.
+  - The closed-value columns are typed with their `StrEnum`s through a small `EnumText` type (still `TEXT` in Postgres, so no schema change). Writes pass through unchanged, so the CHECK stays the only place a value is rejected, and the constraint tests still exercise it.
+- **Already fixed:** CodeRabbit's 6 Dec finding about settings tests reading the developer's environment was fixed in `cc86c13`.
+- **Gotcha:** a `uv run` sync failed with "Access is denied" on the venv's `dist-info`, because OneDrive locks it, and left the editable install half removed. Re-running `uv sync` fixed it.
+- **Follow-up:** CodeRabbit pointed out that `Fact.basis` still accepted `Basis.MIXED` in static checks. It became a `Literal` of the two allowed members, with `FACT_BASES` derived from it (`2bfa336`).

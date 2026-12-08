@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     Text,
     Uuid,
@@ -15,7 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base, sql_in_list
+from app.models.base import Base, EnumText, sql_in_list
 from app.models.enums import Basis, DocumentStatus, FinancialData, TextSource, enum_values
 
 
@@ -42,14 +43,24 @@ class Document(Base):
     doc_type: Mapped[str] = mapped_column(Text)
     entity_id: Mapped[str] = mapped_column(ForeignKey("entities.id"), index=True)
     # Basis, period, unit and audit status are null for documents with no financial data.
-    basis: Mapped[str | None] = mapped_column(Text)
+    basis: Mapped[Basis | None] = mapped_column(EnumText(Basis))
     period_id: Mapped[str | None] = mapped_column(ForeignKey("periods.id"), index=True)
     unit: Mapped[str | None] = mapped_column(Text)
     audited: Mapped[bool | None] = mapped_column(Boolean)
-    status: Mapped[str] = mapped_column(Text)
-    financial_data: Mapped[str] = mapped_column(Text)
+    status: Mapped[DocumentStatus] = mapped_column(EnumText(DocumentStatus))
+    financial_data: Mapped[FinancialData] = mapped_column(EnumText(FinancialData))
     storage_key: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+_OCR_FIELDS = ("ocr_run_id", "ocr_model", "ocr_prompt_version")
+OCR_PROVENANCE_RULE = (
+    f"(text_source = '{TextSource.VISION_OCR.value}' AND "
+    + " AND ".join(f"{field} IS NOT NULL" for field in _OCR_FIELDS)
+    + f") OR (text_source = '{TextSource.TEXT_LAYER.value}' AND "
+    + " AND ".join(f"{field} IS NULL" for field in _OCR_FIELDS)
+    + ")"
+)
 
 
 class DocumentPage(Base):
@@ -61,6 +72,15 @@ class DocumentPage(Base):
             f"text_source IN {sql_in_list(enum_values(TextSource))}", name="text_source"
         ),
         CheckConstraint("page_no > 0", name="page_no_positive"),
+        # AC-3: an OCR'd page records the run, model and prompt version that produced its text,
+        # and a text-layer page records none of them.
+        CheckConstraint(OCR_PROVENANCE_RULE, name="ocr_provenance"),
+        # The OCR run must be a run of this page's own document.
+        ForeignKeyConstraint(
+            ["ocr_run_id", "document_id"],
+            ["extraction_runs.id", "extraction_runs.document_id"],
+            name="fk_document_pages_ocr_run_document_extraction_runs",
+        ),
     )
 
     document_id: Mapped[uuid.UUID] = mapped_column(
@@ -68,10 +88,7 @@ class DocumentPage(Base):
     )
     page_no: Mapped[int] = mapped_column(Integer, primary_key=True)
     text: Mapped[str] = mapped_column(Text)
-    text_source: Mapped[str] = mapped_column(Text)
-    # The OCR fields are set only for `vision_ocr` pages.
-    ocr_run_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("extraction_runs.id"), index=True
-    )
+    text_source: Mapped[TextSource] = mapped_column(EnumText(TextSource))
+    ocr_run_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)
     ocr_model: Mapped[str | None] = mapped_column(Text)
     ocr_prompt_version: Mapped[str | None] = mapped_column(Text)

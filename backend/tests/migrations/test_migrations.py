@@ -114,6 +114,8 @@ EXTRACTION_CONSTRAINTS = frozenset(
         "fk_facts_document_page_document_pages",
         "fk_facts_run_document_extraction_runs",
         "fk_findings_run_document_extraction_runs",
+        "fk_document_pages_ocr_run_document_extraction_runs",
+        "ck_document_pages_ocr_provenance",
         "ck_findings_status",
         "ck_findings_severity",
     }

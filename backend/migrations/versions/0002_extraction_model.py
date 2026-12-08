@@ -145,6 +145,12 @@ def upgrade() -> None:
             name=op.f("ck_document_pages_text_source"),
         ),
         sa.CheckConstraint("page_no > 0", name=op.f("ck_document_pages_page_no_positive")),
+        sa.CheckConstraint(
+            "(text_source = 'vision_ocr' AND ocr_run_id IS NOT NULL AND ocr_model IS NOT NULL"
+            " AND ocr_prompt_version IS NOT NULL) OR (text_source = 'text_layer'"
+            " AND ocr_run_id IS NULL AND ocr_model IS NULL AND ocr_prompt_version IS NULL)",
+            name=op.f("ck_document_pages_ocr_provenance"),
+        ),
         sa.ForeignKeyConstraint(
             ["document_id"],
             ["documents.id"],
@@ -152,9 +158,9 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
-            ["ocr_run_id"],
-            ["extraction_runs.id"],
-            name=op.f("fk_document_pages_ocr_run_id_extraction_runs"),
+            ["ocr_run_id", "document_id"],
+            ["extraction_runs.id", "extraction_runs.document_id"],
+            name="fk_document_pages_ocr_run_document_extraction_runs",
         ),
         sa.PrimaryKeyConstraint("document_id", "page_no", name=op.f("pk_document_pages")),
     )

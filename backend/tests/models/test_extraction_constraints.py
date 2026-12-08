@@ -150,7 +150,7 @@ async def test_fact_rejects_other_line_item(session: AsyncSession, run: Extracti
 
 async def test_fact_rejects_unknown_unit(session: AsyncSession, run: ExtractionRun) -> None:
     fact = build_fact(run, is_preferred=False)
-    fact.unit = "GBP"
+    fact.unit = "GBP"  # type: ignore[assignment]  # the CHECK must reject what mypy would
     session.add(fact)
 
     with pytest.raises(IntegrityError, match="ck_facts_unit"):
@@ -181,7 +181,7 @@ async def test_non_preferred_facts_may_share_a_key(
 
 
 async def test_run_rejects_unknown_status(session: AsyncSession, run: ExtractionRun) -> None:
-    run.status = "paused"
+    run.status = "paused"  # type: ignore[assignment]  # the CHECK must reject what mypy would
 
     with pytest.raises(IntegrityError, match="ck_extraction_runs_status"):
         await session.flush()
@@ -225,7 +225,7 @@ async def test_finding_accepts_known_values_and_string_details(
 
 async def test_fact_rejects_mixed_basis(session: AsyncSession, run: ExtractionRun) -> None:
     fact = build_fact(run, is_preferred=False)
-    fact.basis = Basis.MIXED
+    fact.basis = Basis.MIXED  # type: ignore[assignment]  # the CHECK must reject what mypy would
     session.add(fact)
 
     with pytest.raises(IntegrityError, match="ck_facts_basis"):
@@ -270,3 +270,84 @@ async def test_finding_rejects_run_of_another_document(
 
     with pytest.raises(IntegrityError, match="fk_findings_run_document_extraction_runs"):
         await session.flush()
+
+
+def build_ocr_page(run: ExtractionRun) -> DocumentPage:
+    return DocumentPage(
+        document_id=run.document_id,
+        page_no=2,
+        text="Turnover 836,991",
+        text_source=TextSource.VISION_OCR,
+        ocr_run_id=run.id,
+        ocr_model="fake-model",
+        ocr_prompt_version="ocr-v1",
+    )
+
+
+async def test_ocr_page_accepts_its_run_model_and_prompt_version(
+    session: AsyncSession, run: ExtractionRun
+) -> None:
+    session.add(build_ocr_page(run))
+
+    await session.flush()
+
+
+@pytest.mark.parametrize("ocr_field", ["ocr_run_id", "ocr_model", "ocr_prompt_version"])
+async def test_ocr_page_rejects_missing_provenance(
+    session: AsyncSession, run: ExtractionRun, ocr_field: str
+) -> None:
+    page = build_ocr_page(run)
+    setattr(page, ocr_field, None)
+    session.add(page)
+
+    with pytest.raises(IntegrityError, match="ck_document_pages_ocr_provenance"):
+        await session.flush()
+
+
+@pytest.mark.parametrize("ocr_field", ["ocr_run_id", "ocr_model", "ocr_prompt_version"])
+async def test_text_layer_page_rejects_ocr_fields(
+    session: AsyncSession, run: ExtractionRun, ocr_field: str
+) -> None:
+    ocr_page = build_ocr_page(run)
+    page = DocumentPage(
+        document_id=run.document_id,
+        page_no=2,
+        text="Turnover 836,991",
+        text_source=TextSource.TEXT_LAYER,
+    )
+    setattr(page, ocr_field, getattr(ocr_page, ocr_field))
+    session.add(page)
+
+    with pytest.raises(IntegrityError, match="ck_document_pages_ocr_provenance"):
+        await session.flush()
+
+
+async def test_ocr_page_rejects_run_of_another_document(
+    session: AsyncSession, run: ExtractionRun, other_run: ExtractionRun
+) -> None:
+    page = build_ocr_page(run)
+    page.ocr_run_id = other_run.id
+    session.add(page)
+
+    with pytest.raises(IntegrityError, match="fk_document_pages_ocr_run_document_extraction_runs"):
+        await session.flush()
+
+
+async def test_closed_value_columns_read_back_as_enum_members(
+    session: AsyncSession, run: ExtractionRun
+) -> None:
+    session.add(build_fact(run, is_preferred=True))
+    await session.flush()
+
+    # Column selects read from Postgres, not the identity map.
+    stored_run_status = await session.scalar(
+        select(ExtractionRun.status).where(ExtractionRun.id == run.id)
+    )
+    stored_unit = await session.scalar(select(Fact.unit).where(Fact.run_id == run.id))
+    stored_text_source = await session.scalar(
+        select(DocumentPage.text_source).where(DocumentPage.document_id == run.document_id)
+    )
+
+    assert stored_run_status is RunStatus.RUNNING
+    assert stored_unit is FactUnit.EUR
+    assert stored_text_source is TextSource.TEXT_LAYER
