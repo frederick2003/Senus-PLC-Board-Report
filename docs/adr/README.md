@@ -20,9 +20,10 @@ Significant architectural decisions are recorded here, one per file, in Michael 
 | [0003](0003-iac-with-terraform.md) | Provision AWS with Terraform | Accepted | SEN-22 |
 | [0004](0004-app-managed-jwt-auth.md) | Authenticate with app-managed JWTs in an httpOnly cookie, with seeded accounts | Accepted | SEN-23 |
 | [0005](0005-in-process-extraction-runner.md) | Run extraction in-process in the API, tracked in Postgres | Accepted | SEN-24 |
-| 0006 | Embedding model and vector store | Not written (spec 006, Sprint 4) | SEN-25 |
+| 0006 | Embedding model and vector store | Withdrawn 9 Dec 2026: the new brief has no Q&A or retrieval (SEN-58) | SEN-25 |
 | [0007](0007-recovery-from-a-red-post-bypass-build.md) | Recover from a red post-bypass build with a fix PR that has a green check | Accepted | SEN-29 |
 | [0008](0008-allow-an-adr-to-be-superseded-in-part.md) | Allow an ADR to be superseded in part | Accepted | SEN-41 |
 | [0009](0009-host-on-one-ec2-instance-with-compose.md) | Host prod on one EC2 instance running the compose stack; Jenkins stays local | Superseded in part by ADR-0011 | SEN-46 |
 | [0010](0010-llm-provider-anthropic-api.md) | Call Claude through the Anthropic API | Accepted | SEN-47 |
 | [0011](0011-restore-points-by-schema-revision-and-immutable-release-files.md) | Key restore points by schema revision, and keep release files immutable per SHA | Accepted | SEN-46 |
+| [0012](0012-agent-orchestration-with-human-gates.md) | Orchestrate the plan as gated stages of hand-written tool-use agents, with numbers computed by deterministic engines | Proposed | SEN-58 |

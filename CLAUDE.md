@@ -1,27 +1,62 @@
-# CLAUDE.md: Senus PLC Board Report Platform
+# CLAUDE.md: Agentic 5-Year Financial Plan (demo company: Senus PLC)
 
 This file is the root guide for AI-assisted work in this repo. It holds the rules that apply to every directory. `backend/CLAUDE.md` and `frontend/CLAUDE.md` add stack-specific conventions on top; when they disagree with this file, the more specific file wins for code in its directory.
 
-Background reading, in order: `Project-Context.md` (the brief, distilled), `Project-Requirements.md` (the role and core stack), then the active sprint file in `sprints/`.
+Background reading, in order: `Project-Context.md` (the brief, distilled), `Assiduous_TechGradAssignment (December 2026).pdf` (the brief itself; gitignored), then the active sprint file in `sprints/`.
 
 ## 1. What we are building
 
-We are building an AI-native, full-stack web app that prepares a **Board Report** for **Senus PLC**. Its audience is Management, the Board, Equity Investors and Credit Providers. A CEO logs in and sees interactive financial metrics (growth, profitability, cash and liquidity, solvency, returns), each one traceable to the source document, with AI commentary grounded in the stored figures.
+The brief changed on **9 Dec 2026** (SEN-58). We are building an **agentic AI system** that turns an organisation's uploaded documents into a **5-year financial plan**. The plan is for Management, the Board, Equity Investors and Credit Providers. The system is **company-agnostic**. It is demonstrated on **Senus PLC**, whose documents are in `data/`; the second example company, BLK Global PLC, is attempted only if time allows.
 
-The part assessors will weigh most is the **extraction pipeline**: source PDFs/DOCX → structured, validated database → deterministic financial model → Board Report UI.
+AI agents run through six stages. **After each stage, a person reviews and adjusts the output and approves it before the next stage runs:**
 
-Deliverables are a deployed URL on AWS, a public GitHub repo, a README (architecture, technologies, AI-assisted workflow, assumptions, validation), a YouTube demo, and an optional one-page write-up.
+1. **Ingestion.** Extract the financial data and narrative from every document.
+2. **Drivers and assumptions.** Derive the model drivers: customers, pricing, costs, headcount, capex and working capital. Each driver cites its source.
+3. **Historical statements.** A 3-year P&L, balance sheet and cash flow that tie and balance, as a 3-way integrated model with metrics and KPIs.
+4. **5-year forecast.** Driven by the drivers, plus a **monthly budget for the current financial year** (FY2027).
+5. **Scenarios.** Base, upside and downside cases, each with its cash runway and funding need.
+6. **AI report.** A short PowerPoint deck (under 5 pages) on the key assumptions, the risks and how the scenarios differ.
 
-**Deadline: Mon 21 Dec 2026** is the earliest date the founder may be asked to submit, so everything must be submittable by **Sun 20 Dec** (decided 3 Dec, SEN-45). Scope trade-offs are in §8.
+A CFO or CEO logs in and can:
+
+- upload documents;
+- follow the agents as they work;
+- review and override assumptions;
+- switch between scenarios;
+- export the model to Excel.
+
+The assessors weigh the **agent architecture** and the engineering decisions as much as the product. That means how the agents are orchestrated, which tools they call, how their outputs are checked (the balance sheet balances, cash reconciles, every assumption cites a source), and where a person approves.
+
+The deliverables are:
+
+- a deployed URL on AWS;
+- a public GitHub repo;
+- a README covering the architecture, the agent design, the technologies, the AI-assisted workflow, the assumptions and how outputs were validated;
+- a YouTube demo;
+- an optional one-page write-up.
+
+**Dates:** the interview is **Wed 23 Dec 2026**. Everything is submitted by **Tue 22 Dec**, and features freeze at the end of **Fri 18 Dec** (decided 9 Dec, SEN-58). Scope trade-offs are in §8.
 
 ## 2. Non-negotiable principles
 
-1. **Provenance on every number.** Every extracted figure stores its source document, page (or DOCX paragraph or table), the raw text snippet, the extraction run ID, the model ID, and a confidence score. If a figure has no provenance, it does not go into the database.
-2. **LLMs never do arithmetic.** LLMs extract and explain. All metrics come from pure, unit-tested Python functions in the metrics layer.
-3. **Validate before trusting.** Extracted statements must pass checks before they are marked `validated`: the balance sheet balances, subtotals sum, the cash flow ties to the movement in balance-sheet cash, and the same figure agrees across documents (e.g. the H1 press release against the interim accounts, the prelim against the annual report). Failures are stored and shown in the UI, never silently dropped.
-4. **Grounded AI output.** Commentary and Q&A may only use figures from the database, and each claim cites the figure IDs it relies on. If the data cannot answer a question, the system says so.
-5. **Show what we don't have.** If a metric can't be computed at the disclosed granularity (e.g. MoM, bookings, DSCR with no debt service), the UI shows "not disclosed", with the reason recorded in `docs/assumptions.md`. We never invent or interpolate.
-6. **Everything is reproducible.** Prompts, schemas and model IDs are versioned. Re-running extraction on the same inputs and versions gives comparable output, and the run is logged.
+1. **Provenance on every number.** Every extracted figure stores:
+   - its source document;
+   - its page;
+   - the raw text snippet;
+   - the extraction run ID;
+   - the model ID;
+   - a confidence score.
+
+   A figure with no provenance doesn't go into the database.
+2. **Every driver and assumption cites its source.** A driver cites the fact IDs or document page snippets it rests on. If it has no source, it is flagged `management judgement` and shown as such. A person's override records who made it, when, the old value and the reason.
+3. **LLMs never do arithmetic.** Agents read, choose, justify and explain. Every statement, forecast, KPI, runway and funding figure is computed by pure, unit-tested Python functions, which agents call as tools.
+4. **Validate before trusting.** Checks run at every stage, and their results are stored and shown, never silently dropped:
+   - **Extracted statements:** subtotals sum, the balance sheet balances, the cash flow ties to balance-sheet cash, and a figure agrees across documents.
+   - **The model:** the 3-way integrity checks hold in every historical and forecast period and in every scenario.
+5. **A person approves each stage.** No stage starts until the previous stage's output has been approved, and every approval and override is logged.
+6. **Grounded AI output.** The report and any agent narrative use only figures from the database or the model, and each claim cites what it relies on. If the data can't support a claim, the system says so.
+7. **Show what we don't have.** If something isn't disclosed (for example monthly actuals or bookings), the UI says so, and the reason is recorded in `docs/assumptions.md`. We never invent historical data. Forecasts are explicit, driver-based assumptions.
+8. **Everything is reproducible.** Prompts, schemas and model IDs are versioned. Every agent run is logged with its tool calls, tokens and cost.
 
 ## 3. Domain facts to keep in mind
 
@@ -30,6 +65,12 @@ Deliverables are a deployed URL on AWS, a public GitHub repo, a README (architec
 - Senus PLC, Senus Limited and ADF Farm Solutions Limited are **one legal company** (Irish reg. no. 605800) under three successive names: it was renamed Senus Limited on 10 Dec 2025 and re-registered as Senus PLC on 17 Dec 2025. Its subsidiaries are ADF Farm Solutions (UK) Ltd and Loamin Ltd (acquired 14 Nov 2025). Each figure records its reporting entity and its basis (consolidated group or company-only). `data-catalog.yaml` maps the name on each document to the entity.
 - Some releases exist in more than one version, and **file names mislead**: of the two FY2026 results notifications, `...VFINAL-APPROVED10092026` is the earlier, superseded one, and `...V25092026` replaced it. Decide version and status from content and date. Record them in `data-catalog.yaml` and follow its precedence rules: audited and final beats unaudited and preliminary, and any conflict is stored as a validation finding.
 - **Four source PDFs are scans with no text layer**, including the FY2026 annual report and the FY2025 consolidated statements, so they need OCR or a vision model. **Four `.docx` files are actually PDFs.** Detect the format from the file's content, never from its extension (`data-catalog.yaml`).
+- **Plan periods (Senus):**
+  - historicals: **FY2024–FY2026** (the FY2026 audited annual report and the FY2025 accounts with their FY2024 comparatives);
+  - the current financial year: **FY2027** (1 Jul 2026 to 30 Jun 2027), which gets the monthly budget;
+  - the 5-year forecast: **FY2027–FY2031**.
+
+  No document discloses monthly actuals, so monthly phasing is an assumption, recorded in `docs/assumptions.md`. Other organisations get their periods from their own documents, never hard-coded.
 - Benchmarks from the brief: FY2025 revenue €836,991; 138 customer accounts; Senus 2030 target of ≥50% sales CAGR for 2026–2030.
 
 ## 4. Architecture (target)
@@ -37,33 +78,61 @@ Deliverables are a deployed URL on AWS, a public GitHub repo, a README (architec
 ```
             ┌──────────────── one EC2 instance, docker compose ─────────────────┐
             │  ┌──────────────┐          ┌─────────────────────┐                │
-  CEO ─────►│  │ Caddy (TLS)  │────────► │ Next.js app (web)   │                │
+  CFO ─────►│  │ Caddy (TLS)  │────────► │ Next.js app (web)   │                │
    HTTPS    │  └──────────────┘          └──────────┬──────────┘                │
             │   only public ports                   │ server-side, OpenAPI      │
             │                                       ▼ (compose network only)    │
-            │  ┌─────────────────────────────────────────────┐                 │
-            │  │ FastAPI (api)  /reports /metrics /documents │                 │
-            │  │                /findings /ask               │                 │
-            │  │  in-process extraction runner (ADR-0005)    │──► Anthropic API (Claude)
-            │  │  parse→classify→extract→validate→load       │──► embeddings (ADR-0006)
-            │  └──────┬───────────────────────────┬──────────┘                 │
-            │         ▼                           │                            │
-            │  ┌────────────────────────────────┐ │                            │
-            │  │ PostgreSQL 16 + pgvector (db)  │ │                            │
-            │  │ documents, chunks, periods,    │ │                            │
-            │  │ facts(+source), validations,   │ │                            │
-            │  │ metrics, commentary            │ │                            │
-            │  └────────────────────────────────┘ │                            │
-            └─────────────────────────────────────┼────────────────────────────┘
-                                                  ▼
+            │  ┌──────────────────────────────────────────────────┐            │
+            │  │ FastAPI (api)  /auth /documents /plans /stages   │            │
+            │  │                /drivers /scenarios /exports      │            │
+            │  │  stage orchestrator on the in-process runner     │──► Anthropic API (Claude)
+            │  │  agents: ingestion · drivers · scenarios · report│            │
+            │  │  engines (pure Python): historicals · forecast · │            │
+            │  │  scenarios · runway · Excel · PPTX               │            │
+            │  └──────┬───────────────────────────────────────────┘            │
+            │         ▼                                                         │
+            │  ┌──────────────────────────────────────────┐                    │
+            │  │ PostgreSQL 16 (db)                        │                    │
+            │  │ documents, pages, facts(+source),         │                    │
+            │  │ findings, plans, stage_runs, agent_events,│                    │
+            │  │ drivers, overrides, model outputs         │                    │
+            │  └──────────────────────────────────────────┘                    │
+            └──────────────────────────────────────────────────────────────────┘
                               S3: raw source documents, nightly pg_dump backups
 ```
 
-- **Hosting (ADR-0009):** a single EC2 instance runs the same compose stack as local development, plus Caddy for TLS, provisioned with Terraform (ADR-0003). Only Caddy publishes ports; the browser reaches only Next.js, which calls FastAPI on the compose network (ADR-0004). This replaces the earlier target of ECS Fargate, RDS and an ALB. Postgres runs in a container with a nightly `pg_dump` to S3. Extraction runs in-process in the API container (ADR-0005), not in an SQS worker.
-- **Pipeline stages** (each a named, separately testable function in `backend/src/app/llm/` or `services/extraction/`): `ingest` (hash and store in S3, register the document) → `parse` (text, tables and page map from PDF/DOCX; Claude vision for scans) → `classify` (doc type, period, entity) → `extract` (schema-constrained Claude call returning Pydantic models) → `validate` (accounting identities and cross-document checks) → `load` (upsert facts with provenance) → `embed` (chunks into pgvector for RAG).
-- **Metrics layer:** a pure Python module, one function per metric, documented formulas, with golden-value tests against hand-checked figures.
-- **AI layer:** commentary generation and a Q&A assistant over pgvector retrieval plus structured facts, with citations.
-- Architectural decisions go in `docs/adr/NNNN-title.md`, following ADR-0001 and `docs/adr/README.md`: Nygard format, one decision per file, accepted ADRs never edited (supersede them instead). Cite an ADR by its ID rather than restating its reasoning. Decided on 3 Dec (SEN-45): IaC (ADR-0003, Terraform), auth (ADR-0004, app-managed JWT), background jobs (ADR-0005, in-process runner), hosting and CD (ADR-0009, one EC2 instance; supersedes ADR-0002 in part), and LLM provider (ADR-0010, the Anthropic API). The embedding model (ADR-0006) is decided when spec 006 starts.
+- **Hosting (ADR-0009):**
+  - a single EC2 instance runs the same compose stack as local development, plus Caddy for TLS, provisioned with Terraform (ADR-0003);
+  - only Caddy publishes ports; the browser reaches only Next.js, which calls FastAPI on the compose network (ADR-0004);
+  - Postgres runs in a container, with a nightly `pg_dump` to S3.
+- **Orchestration (ADR-0012):**
+  - a plan is a sequence of `stage_runs`. Each stage runs on the in-process runner (ADR-0005), one at a time, and stops at `awaiting_review`;
+  - approving a stage starts the next one;
+  - each agent is a hand-written tool-use loop on the Anthropic Messages API (ADR-0010);
+  - every tool call is written to `agent_events`, and the UI shows them as a live trace;
+  - deterministic engines are tools, so the numbers come from code (§2.3).
+- **Ingestion stage** (spec 004, trimmed 9 Dec): `ingest` (hash, store, register) → `parse` (text layer; Claude vision for scans) → `classify` → `extract` (schema-constrained; the model returns printed strings) → `normalise` and the provenance check (code) → `validate` (accounting and cross-document checks) → `load`.
+- **Financial model** (spec 006, `backend/src/app/domain/model/`): pure Python on `Decimal`, with golden-value tests. It has four parts:
+  - the historical statements builder;
+  - the driver-based forecast (annual FY2027–FY2031, plus a monthly FY2027 budget);
+  - the scenario runner;
+  - runway and funding need.
+
+  The Excel (`openpyxl`) and PowerPoint (`python-pptx`) exports render the model's values.
+- **Architectural decisions** go in `docs/adr/NNNN-title.md`, following ADR-0001 and `docs/adr/README.md`:
+  - Nygard format, one decision per file;
+  - accepted ADRs are never edited; supersede them instead;
+  - cite an ADR by its ID rather than restating its reasoning.
+
+  The ADRs decided so far:
+  - IaC: ADR-0003, Terraform;
+  - auth: ADR-0004, app-managed JWT;
+  - background jobs: ADR-0005, the in-process runner;
+  - hosting and CD: ADR-0009, one EC2 instance;
+  - LLM provider: ADR-0010, the Anthropic API;
+  - agent orchestration and human gates: ADR-0012.
+
+  ADR-0006 (embeddings) is withdrawn with the old Q&A scope.
 
 ## 5. Tech stack
 
@@ -71,14 +140,15 @@ Deliverables are a deployed URL on AWS, a public GitHub repo, a README (architec
 | ------------- | ---------------------------------------------------------------------------------------- |
 | Frontend      | Next.js 15 (App Router), React 19, TypeScript strict, Tailwind, TanStack Query, Recharts or similar, pnpm |
 | Backend       | Python 3.12, FastAPI, Pydantic v2, async SQLAlchemy 2.0 + asyncpg, Alembic, uv           |
-| AI            | Anthropic API (Claude) for extraction, vision OCR of scans, commentary and Q&A (ADR-0010); embedding model TBD (ADR-0006); pgvector |
-| Data          | PostgreSQL 16 + pgvector (a container, locally and on EC2); S3 for documents and backups |
+| AI            | Anthropic API (Claude) for extraction, vision OCR of scans and the tool-using agents (ADR-0010, ADR-0012); no agent framework |
+| Data          | PostgreSQL 16 (pgvector image, extension unused since 9 Dec; a container, locally and on EC2); S3 for documents and backups |
+| Exports       | `openpyxl` (Excel model), `python-pptx` (AI report deck)                                 |
 | Testing       | pytest (+ testcontainers for Postgres), Vitest + RTL + MSW, Playwright for E2E           |
 | Quality       | ruff, mypy --strict, ESLint, tsc, pre-commit                                             |
 | DevOps        | Docker, docker compose (local and prod), Jenkins CI (declarative `Jenkinsfile`, JCasC, Docker agents, runs locally), EC2 + Caddy, Terraform under `infra/`, deploy script `ci/scripts/deploy.sh` |
 | Observability | structlog JSON logs → CloudWatch; LLM token and cost logging per call                    |
 
-Claude model IDs (e.g. `claude-sonnet-5-5` for bulk extraction, `claude-opus-5-5` for hard pages and commentary, confirmed by the eval set) live in `Settings`, never in code. `ANTHROPIC_API_KEY` comes from `.env` locally and from SSM Parameter Store on EC2. Tests never call a real LLM; they use the fake `LLMClient` (see `backend/CLAUDE.md` §13).
+Claude model IDs (e.g. `claude-sonnet-5-5` for bulk extraction, `claude-opus-5-5` for hard pages and the planning agents, confirmed by the eval set) live in `Settings`, never in code. `ANTHROPIC_API_KEY` comes from `.env` locally and from SSM Parameter Store on EC2. Tests never call a real LLM; they use the fake `LLMClient` (see `backend/CLAUDE.md` §13).
 
 ## 6. Repository layout
 
@@ -91,13 +161,13 @@ docs/
   assumptions.md          every assumption and "not disclosed" metric, with its reason
   validation.md           how outputs were checked, with results
   ai-workflow.md          AI-assisted dev log: tools, prompts, agents, what was accepted or rejected
-  metrics.md              metric definitions and formulas
-backend/                  FastAPI app, extraction pipeline, metrics (see backend/CLAUDE.md)
+  metrics.md              KPI, statement and forecast formulas
+backend/                  FastAPI app, agents, extraction pipeline, financial model (see backend/CLAUDE.md)
 frontend/                 Next.js app (see frontend/CLAUDE.md)
 AI/                       prompt experiments, eval sets and notebooks (not production code)
 infra/                    IaC for AWS
 data/                     local source documents (gitignored; prod copies live in S3)
-docker-compose.yml        Postgres+pgvector, API (with the in-process extraction runner), web; the same stack runs on EC2
+docker-compose.yml        Postgres, API (with the in-process stage runner), web; the same stack runs on EC2
 Jenkinsfile               CI/CD pipeline (declarative)
 ci/jenkins/               Jenkins controller image, plugins.txt, casc.yaml (JCasC), agent images
 ```
@@ -108,7 +178,7 @@ ci/jenkins/               Jenkins controller image, plugins.txt, casc.yaml (JCas
 
 No feature code is written without a spec. From spec 003 on, specs are **lean** (decided 3 Dec for the 21 Dec deadline, SEN-45): one file, `specs/NNN-<feature>/spec.md`, with three sections.
 
-1. **Requirements:** user stories ("As a Board member, I want…"), numbered, testable acceptance criteria (`AC-1`, `AC-2`, …), and what is out of scope, including what is cut first if time runs short.
+1. **Requirements:** user stories ("As a CFO, I want…"), numbered, testable acceptance criteria (`AC-1`, `AC-2`, …), and what is out of scope, including what is cut first if time runs short.
 2. **Design:** data model changes (with an ERD in Mermaid), API contracts, a UI sketch, the flow, error cases and the test plan, kept to what the tasks need. A significant decision becomes a short ADR.
 3. **Tasks:** an ordered checklist. Each task references the ACs it satisfies and names its tests. Each task should fit in one PR.
 
@@ -146,20 +216,47 @@ We run weekly sprints, Monday to Sunday. Each `sprints/sprint-N.md` holds the go
    - Adjust the roadmap below if dates shift.
 5. **Hand off.** Update the Linear context document (current focus, decisions log), and log the session in `docs/ai-workflow.md`. Commit the sprint files through a `chore/` PR into `dev`.
 
-**Lighter routine until submission (decided 3 Dec, SEN-45):** the daily log is one line, the review is the outcome per item, and the retro is three lines. Sprint 4 closes after submission.
+**Lighter routine until submission (decided 3 Dec, SEN-45):**
 
-Planned roadmap. It shifted one sprint twice: at the Sprint 0 review (SEN-27) and at the Sprint 1 close (SEN-43). On **3 Dec** the founder set the deadline (Mon 21 Dec, see §1), and the old Sprints 3–8 were compressed into Sprints 3 and 4 (SEN-45).
+- the daily log is one line;
+- the review is the outcome per item;
+- the retro is three lines.
+
+Sprint 4 closes after submission.
+
+**The planned roadmap and how it shifted:**
+
+- It shifted one sprint twice: at the Sprint 0 review (SEN-27) and at the Sprint 1 close (SEN-43).
+- On **3 Dec** the old Sprints 3–8 were compressed into Sprints 3 and 4 (SEN-45).
+- On **9 Dec** the brief changed to the agentic 5-year financial plan, and the interview was set for 23 Dec. Sprints 3 and 4 were re-planned around it (SEN-58).
 
 | Sprint | Dates | Goal |
 | ------ | ----- | ---- |
 | 0 | 16–22 Nov | Foundations: repo scaffold, docker compose, test harnesses, pre-commit (spec 001, shipped) |
 | 1 | 23–29 Nov | Decisions, CI and the corpus: ADRs, Jenkins CI (spec 002). Closed with the goal partly met (CI only) |
 | 2 | 30 Nov–6 Dec | Re-plan, decide, close CI: document catalogue, spec 002 shipped, ADR-0003/0004/0005/0009/0010, Anthropic API smoke call, specs 003 and 004 approved |
-| 3 | 7–13 Dec | Skeleton live, extraction end to end: spec 003 (EC2 deploy, live HTTPS URL by Tue 8 Dec); spec 004 (data model, ingest, parse with vision OCR, classify, extract, validate, load with provenance, eval accuracy); spec 005 approved |
-| 4 | 14–20 Dec | Board Report, AI, submission: spec 005 (metrics with golden tests, API, auth, dashboard, drill-down, findings view); spec 006 (commentary, then Q&A); freeze Fri 18 Dec; docs Sat; demo recorded Sun 20 Dec |
-| — | Mon 21 Dec | Buffer: submit only, no feature work |
+| 3 | 7–13 Dec | Re-plan and the ingestion stage live. 9 Dec: re-plan; specs 005 and 006 drafted and approved. Then: spec 003 (live HTTPS URL by **Sat 12 Dec**); spec 004, trimmed (ingest, parse with vision OCR, extract, provenance checks, validate, load); the orchestrator and auth (005); historicals (006) |
+| 4 | 14–20 Dec | The plan end to end: drivers agent and overrides (Mon 14); forecast and monthly budget (Tue 15); scenarios, runway and funding (Wed 16); Excel and PPTX (Thu 17); polish and E2E, **freeze at the end of Fri 18 Dec**; docs and README (Sat 19 to Sun 20) |
+| — | Mon 21 to Tue 22 Dec | Demo recorded Mon 21. **Submit Tue 22.** No feature work |
 
-**Cut order if we slip:** (1) Q&A and embeddings; (2) solvency and returns tabs shown as "not disclosed"; (3) PDF export, replaced by a print view; (4) Playwright on the deployed URL, replaced by a curl smoke test; (5) the one-page write-up. Provenance, validation findings, deterministic metrics and the live deploy are never cut.
+**Cut order if we slip:**
+
+1. the one-page write-up;
+2. BLK Global as a second demo company;
+3. live formulas in the Excel export (export values instead);
+4. SSE (keep polling for the agent trace);
+5. monthly seasonality (flat phasing, recorded in `docs/assumptions.md`);
+6. Playwright on the deployed URL, replaced by a curl smoke test;
+7. the stage-3 gap-explainer agent.
+
+**Never cut:**
+
+- provenance on figures and drivers;
+- the balance-sheet and cash checks;
+- the human approval gates;
+- the deterministic engine;
+- the live deploy;
+- the Excel and PPTX exports.
 
 ## 9. Git and multi-agent workflow
 
@@ -185,7 +282,7 @@ Never weaken, skip or delete a failing test to make CI pass. Fix the cause or fl
 
 ## 11. CI/CD and environments
 
-- **Decision record:** ADR-0002, superseded in part by ADR-0007 and ADR-0009. Jenkins runs locally in Docker (`ci/jenkins/docker-compose.yml`), with a smee.io relay delivering GitHub webhooks. Because of the 21 Dec deadline it **stays local**; moving it to EC2 is post-submission work.
+- **Decision record:** ADR-0002, superseded in part by ADR-0007 and ADR-0009. Jenkins runs locally in Docker (`ci/jenkins/docker-compose.yml`), with a smee.io relay delivering GitHub webhooks. Because of the submission deadline it **stays local**; moving it to EC2 is post-submission work.
 - **Jenkins setup:** a multibranch pipeline (GitHub Branch Source plugin) discovers branches and PRs through a GitHub webhook and reports each build to the PR as a GitHub status check. The controller is configured entirely in code (`ci/jenkins/`: Dockerfile, `plugins.txt`, `casc.yaml`), so it can be rebuilt from scratch. Nothing is configured by hand in the UI.
 - **Pipeline:** a declarative `Jenkinsfile` at the repo root. Stages run in throwaway Docker agents (`agent { docker { image ... } }`) so builds are reproducible and match local. The controller has 0 executors. A permanent agent container runs these, using the host's Docker socket (ADR-0002 records the trade-off). Keep logic in versioned scripts (e.g. `ci/scripts/*.sh`) rather than long inline Groovy, so every stage can also be run locally.
 - **CI on every PR and branch:** lint, type-check and tests for backend and frontend run as `parallel` stages, with a Postgres+pgvector sidecar for integration tests; then Docker image builds; then Playwright against the compose stack. Publish JUnit and coverage reports to Jenkins.

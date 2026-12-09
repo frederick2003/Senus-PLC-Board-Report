@@ -1,64 +1,64 @@
-# Sprint 3: Skeleton live, extraction end to end
+# Sprint 3: Re-plan, then the ingestion stage live
 
 | | |
 | --- | --- |
 | **Dates** | Mon 7 – Sun 13 Dec 2026 |
-| **Goal** | The current app is live on an HTTPS URL by **Tue 8 Dec** (spec 003). By **Fri 11 Dec**, all 18 catalogued documents are extracted into Postgres, with full provenance and stored validation findings, and accuracy is reported against the eval set (spec 004). Spec 005 is approved. |
-| **Status** | **Confirmed** 6 Dec 2026 by the founder at the Sprint 2 close (proposed 3 Dec at the re-plan, SEN-45). Specs 003 and 004 Approved 3 Dec; task issues SEN-48 to SEN-56 created |
-| **Linear** | Team document "Sprint 3: Skeleton live, extraction end to end"; issues prefixed `[S3]` |
+| **Goal** | **Re-planned 9 Dec (SEN-58)** after the brief changed to an agentic 5-year financial plan, with the interview on Wed 23 Dec and submission on Tue 22 Dec. By Sun 13 Dec: specs 005 and 006 approved; the app live on HTTPS with login and upload (by **Sat 12 Dec**); the corpus extracted with provenance through stage 1 (Ingestion) behind its approval gate; the historicals builder with golden tests |
+| **Status** | Confirmed 6 Dec 2026. **Re-planned 9 Dec 2026** (proposed by the agent; the founder approved the re-plan direction the same day) |
+| **Linear** | Team document "Sprint 3: Skeleton live, extraction end to end" (to rename); issues prefixed `[S3]` |
 
-The 21 Dec deadline leaves two build sprints (CLAUDE.md §8). This one carries the riskiest work: the deploy, the scanned PDFs, and the accuracy of extraction. It goes first so problems surface with a week to spare.
+**Why it changed.** On 9 Dec the assessor reissued the brief (CLAUDE.md §1). The Board Report dashboard, commentary and Q&A are gone. In their place is a six-stage agentic plan, with a person approving each stage, plus Excel and PowerPoint exports. The founder decided:
 
-**Entry conditions (from Sprint 2):**
-- specs 003 and 004 Approved;
-- ADR-0003, 0004, 0005, 0009 and 0010 Accepted;
-- the Anthropic API key working (SEN-28).
+- the system is company-agnostic, demoed on Senus;
+- AWS EC2 stays;
+- spec 004 is trimmed to its essentials (the 004 amendment).
 
-**All three were met on Sun 6 Dec** (SEN-28 done at the Sprint 2 close). One open point for 003 G1: CloudWatch billing alerts can't be enabled on the AWS account, so AC-5's alarm is to become an AWS Budget (`aws_budgets_budget`, importing the one made by hand). **Decided by the founder on 6 Dec** (SEN-48); spec 003 is changed in the G1 PR.
+**Progress before the re-plan (7–8 Dec):**
 
-If one is missing on Monday, it is the first job.
-
-**Sizing.** About 9 spec-task groups' worth. That is more than any sprint so far, so the order matters and the stretch is real stretch. Use parallel worktrees: the backend pipeline in one, the deploy and infra in another (CLAUDE.md §9).
+- 004 G1 T1/T3: the data model and settings merged (PR #48).
+- T2 (ingest) is in review (PR #49).
+- 003 G1: the Terraform foundation is in review (PR #50).
 
 ## Committed
 
 | ID | Item | Type | Linear | Status |
 | --- | --- | --- | --- | --- |
-| 003 | Deploy skeleton: Terraform (EC2, S3, SSM, role, billing alarm), Caddy TLS, `deploy.sh`, smoke test, nightly `pg_dump`. **Live URL by Tue 8 Dec.** Every apply and deploy is confirmed with a cost estimate | Spec | SEN-48 (G1), SEN-49 (G2), SEN-50 (G3), SEN-51 (G4) | Not started |
-| 004 G1 | Data model v1 (documents, periods, facts with provenance, validations, extraction runs), Alembic migration, ERD | Spec | SEN-52 | Not started |
-| 004 G2 | `ingest` (hash, S3, register against `data-catalog.yaml`) and `parse` (text layer and page map; Claude vision for the 4 scans; format from the bytes) | Spec | SEN-53 | Not started |
-| 004 G3 | `classify` and `extract`: schema-constrained Anthropic API calls into Pydantic models, versioned prompts, token and cost log, in-process runner with CLI and upload trigger | Spec | SEN-54 | Not started |
-| 004 G4 | `validate` and `load`: balance sheet, subtotals, cash tie-out, cross-document and precedence checks; findings stored; upsert with provenance | Spec | SEN-55 | Not started |
-| 004 G5 | Eval set in `AI/evals/` (hand-checked figures per key document), full run on the corpus (cost estimate first), accuracy in the PR and `docs/validation.md` | Spec | SEN-56 | Not started |
-| 005 | Board Report spec (metrics, API, auth, dashboard): `spec.md` **approved** by Sun 13 Dec | Spec | Project 005 (to create) | Not started |
+| Re-plan | CLAUDE.md, the 004 amendment, ADR-0012, sprint files; draft specs 005 and 006 for one review | Chore | SEN-58 | In progress (Wed 9) |
+| 005, 006 | Specs **approved** | Spec | Projects to create | Draft (review Thu 10) |
+| 003 | Deploy skeleton: Terraform apply (cost confirmed), Caddy TLS, `deploy.sh`, smoke test, nightly `pg_dump`. **Live URL by Sat 12 Dec** | Spec | SEN-48 to SEN-51 | G1 in review (PR #50) |
+| 004 G1 | Data model and ingest | Spec | SEN-52 | T1/T3 merged; T2 in review (PR #49) |
+| 004 G2 | Parse, `AnthropicLLMClient` and the fake client, vision OCR | Spec | SEN-53 | Not started (Thu 10) |
+| 004 G3–G4 | Classify, extract, normalise and provenance checks (trimmed), validate, precedence, load | Spec | SEN-54, SEN-55 | Not started (Fri 11) |
+| 004 G5 | Small eval (about 20 figures); the corpus run, cost confirmed | Spec | SEN-56 | Not started (Sat 12) |
+| 005 G1–G3 | Auth, organisations and upload; the orchestrator and agent loop; the Ingestion stage and the plan shell UI | Spec | To create on approval | Not started (Fri 11 – Sun 13) |
+| 006 G1 | Historicals builder, checks and KPIs, with golden tests | Spec | To create on approval | Not started (Sun 13) |
 
 ## Stretch
 
 | ID | Item | Notes |
 | --- | --- | --- |
-| 005 G1 | Metrics module with golden-value tests | Pure functions, so they can start once the data model is fixed |
-| 004 deploy | The extracted DB on the live instance | Otherwise it is first thing in Sprint 4 |
+| 006 G2 | Driver catalogue | Pure code; it can start once 006 is approved |
 
 ## Out of scope this sprint
 
-UI beyond the existing scaffold, auth implementation, commentary and Q&A, embeddings.
+The drivers, scenario and report agents; the forecast engine; the exports. All are Sprint 4.
 
 ## Risks
 
 | Risk | Mitigation |
 | --- | --- |
-| Vision OCR of the 4 scans (including the FY2026 annual report) is inaccurate | Extract the scans' key statements first and check them against the eval set on day 1 of G3. Cross-document checks against text-layer documents catch errors |
-| The deploy takes longer than 2 days | The scope is fixed in spec 003, with no domain and no CD in Jenkins. If Tue slips, the extraction work goes on locally in parallel |
-| Extraction cost | Cost estimate before the full run. Sonnet for bulk and Opus only for hard pages. A spend limit on the key |
-| Too much for one week | Cut order in CLAUDE.md §8. Within this sprint, the provenance and validation checks are never cut; cross-document checks can narrow to the key pairs (H1 release vs interim accounts, prelim vs annual report) |
+| The scope roughly doubled with 9 build days left | A fixed timeline in CLAUDE.md §8, with freeze at the end of Fri 18 Dec; the cut order there; the agents write no arithmetic, so the engines stay small and testable |
+| Vision OCR of the scans is inaccurate | Extract the FY2026 annual report's statements first; the accounting checks catch errors; the small eval measures them |
+| The deploy slips past Sat 12 Dec | The 003 scope is fixed. Local work continues in parallel worktrees (backend agents and engine in one, infra and deploy in another) |
+| LLM cost of agent runs while tuning | Recorded fake turns in tests; a cost estimate before each real corpus run; the spend limit on the key |
 
 ## Daily log
 
 - **Mon 7 Dec:**
-- **Tue 8 Dec:** (live URL due)
-- **Wed 9 Dec:** (mid-sprint check)
+- **Tue 8 Dec:**
+- **Wed 9 Dec:** Brief changed to the agentic 5-year plan; re-plan (SEN-58): CLAUDE.md, the 004 amendment, ADR-0012, specs 005 and 006 drafted.
 - **Thu 10 Dec:**
-- **Fri 11 Dec:** (corpus extracted)
+- **Fri 11 Dec:**
 - **Sat 12 Dec:**
 - **Sun 13 Dec:**
 

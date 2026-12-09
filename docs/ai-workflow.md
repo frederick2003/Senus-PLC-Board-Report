@@ -336,3 +336,25 @@ How AI tools were used to build this project: what each was asked, what was kept
   - The closed-value columns are typed with their `StrEnum`s through a small `EnumText` type (still `TEXT` in Postgres, so no schema change). Writes pass through unchanged, so the CHECK stays the only place a value is rejected, and the constraint tests still exercise it.
 - **Already fixed:** CodeRabbit's 6 Dec finding about settings tests reading the developer's environment was fixed in `cc86c13`.
 - **Gotcha:** a `uv run` sync failed with "Access is denied" on the venv's `dist-info`, because OneDrive locks it, and left the editable install half removed. Re-running `uv sync` fixed it.
+
+### 9 Dec 2026: Re-plan to the agentic 5-year financial plan brief (SEN-58)
+
+- **Asked:** the assessor reissued the brief. It now asks for an agentic 5-year financial plan, with six stages behind human approval gates, and Excel and PowerPoint exports, in place of the Board Report. The interview is on 23 Dec. The founder asked what can realistically be built.
+- **Agents:**
+  - Claude Code in plan mode read the new brief (PDF), spec 004, the Sprint 3 file and the Linear context document;
+  - an Explore subagent surveyed what the code actually does.
+- **Proposed by the agent, decided by the founder:**
+  - submit Tue 22 Dec;
+  - a company-agnostic build, demoed on Senus;
+  - keep AWS EC2;
+  - trim spec 004 to its essentials.
+- **Kept:**
+  - CLAUDE.md §1, §2, §4 and §8 rewritten;
+  - the 004 amendment (the column check and the 70-code label table dropped; the provenance, parsing and accounting checks kept);
+  - ADR-0012 proposed: hand-written tool-use agents, gated stages in Postgres, numbers only from deterministic engines;
+  - specs 005 (orchestration, agents, UI) and 006 (the financial model and exports) drafted for one review;
+  - Sprint 3 re-planned, and Sprint 4 proposed again.
+- **Rejected:**
+  - an agent framework (LangGraph or CrewAI): more to learn, and harder to show and to test offline (ADR-0012);
+  - switching hosting to Railway, which would save about a day but lose the AWS story the founder wanted to keep.
+- **Mistake caught:** the agent overwrote the existing `sprints/sprint-4.md` before reading it. It checked the original in git, found the post-freeze docs-only merge rule, and carried that rule into the new file.
