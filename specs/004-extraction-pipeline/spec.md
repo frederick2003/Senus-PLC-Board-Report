@@ -262,7 +262,7 @@ Groups are Linear issues (`[S3] 004 G<k>`). Order: G1 → G2 → G3 → G4 → G
 ### G1: Data model and ingest (AC-1, AC-2): target Mon 7 Dec
 
 - [x] T1 Migration `0002_extraction_model`, ORM models and the ERD in this spec. *Test:* the migration upgrades and downgrades (integration). *Evidence:* `tests/migrations/test_migrations.py` (`test_extraction_model_upgrade_creates_tables_and_constraints`, `test_extraction_model_downgrade_to_0001_removes_tables`, `test_orm_models_match_migrated_schema`) and `tests/models/test_extraction_constraints.py`, green in `ci/scripts/backend-check.sh` (SEN-52).
-- [ ] T2 `DocumentStore` (local and S3), the catalogue loader (Pydantic over `data-catalog.yaml`), and the `ingest` stage and CLI command. *Test:* AC-1 and AC-2 tests.
+- [x] T2 `DocumentStore` (local and S3), the catalogue loader (Pydantic over `data-catalog.yaml`), and the `ingest` stage and CLI command. *Test:* AC-1 and AC-2 tests. *Evidence:* `tests/services/extraction/` (`test_ingest.py`: mismatch, duplicate, idempotency; `test_format_detection.py`; `test_cli.py`; `test_storage.py` with a stubbed S3 client; `test_catalog.py`), green in `ci/scripts/backend-check.sh`. On the real corpus: 18 registered, 1 duplicate skipped, 0 mismatches; a second run left all 18 unchanged and stored no files (SEN-52).
 - [x] T3 Settings, `.env.example` and the `anthropic` dependency. *Test:* settings load. *Evidence:* `tests/core/test_config.py` (defaults, environment, key never in `repr`, `s3` without a bucket rejected), green in `ci/scripts/backend-check.sh` (SEN-52).
 
 ### G2: Parse and OCR (AC-3, AC-12): target Tue 8 Dec

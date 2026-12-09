@@ -325,7 +325,11 @@ How AI tools were used to build this project: what each was asked, what was kept
   - Constraint names come from a naming convention on `Base.metadata`, so tests and future migrations can refer to them by name.
   - The CHECK constraints are built from the same `StrEnum`s the code uses, so the Python values and the database can't drift.
 - **Changed along the way:** the spec's ERD had `findings.period_id` as plain text; it became a foreign key to `periods`, and the spec was updated in the same PR.
-- **Mistakes caught:** the models declare no ORM relationships, so the unit of work didn't order inserts by foreign key; the constraint tests flush parents first.
+- **Kept (T2):**
+  - `ingest` reads and verifies every file (SHA-256, then `%PDF-` magic bytes) before it stores or writes anything, so one mismatch leaves the database and the store untouched. A listed duplicate is checked to be byte-identical, then skipped.
+  - Content-addressed storage keys (`documents/<sha256>.pdf`) make re-storing a no-op; the S3 store is tested with botocore's `Stubber`, never real AWS.
+  - The real-corpus run used a throwaway pgvector container and a temporary store: 18 registered, 1 duplicate skipped, 0 mismatches; the second run changed nothing.
+- **Mistakes caught:** the models declare no ORM relationships, so the unit of work didn't order inserts by foreign key; the constraint tests and `ingest` flush parents first.
 
 ### 8 Dec 2026: CodeRabbit findings on PR #48 (SEN-52)
 
@@ -336,3 +340,4 @@ How AI tools were used to build this project: what each was asked, what was kept
   - The closed-value columns are typed with their `StrEnum`s through a small `EnumText` type (still `TEXT` in Postgres, so no schema change). Writes pass through unchanged, so the CHECK stays the only place a value is rejected, and the constraint tests still exercise it.
 - **Already fixed:** CodeRabbit's 6 Dec finding about settings tests reading the developer's environment was fixed in `cc86c13`.
 - **Gotcha:** a `uv run` sync failed with "Access is denied" on the venv's `dist-info`, because OneDrive locks it, and left the editable install half removed. Re-running `uv sync` fixed it.
+- **Follow-up:** CodeRabbit pointed out that `Fact.basis` still accepted `Basis.MIXED` in static checks. It became a `Literal` of the two allowed members, with `FACT_BASES` derived from it (`2bfa336`).

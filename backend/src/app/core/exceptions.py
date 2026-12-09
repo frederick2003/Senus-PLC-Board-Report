@@ -36,6 +36,30 @@ class DatabaseUnavailable(DomainError):
     code = "database_unavailable"
 
 
+class UnsupportedFormat(DomainError):
+    """The file's bytes are not a PDF, whatever its extension says (spec 004 AC-2)."""
+
+    status_code = 415
+    code = "unsupported_format"
+
+
+class SourceHashMismatch(DomainError):
+    """A source file's SHA-256 differs from the catalogue's (spec 004 AC-1)."""
+
+    status_code = 422
+    code = "source_hash_mismatch"
+
+
+class SourceFileMissing(DomainError):
+    status_code = 422
+    code = "source_file_missing"
+
+
+class CatalogInvalid(DomainError):
+    status_code = 422
+    code = "catalog_invalid"
+
+
 def build_error_response(
     status_code: int, code: str, detail: str, headers: Mapping[str, str] | None = None
 ) -> JSONResponse:
