@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 #
-# CodeRabbit review config for the Senus PLC Board Report platform.
+# CodeRabbit review config for the Agentic 5-Year Financial Plan (demo company: Senus PLC).
 #
 # CodeRabbit reads **/CLAUDE.md as guideline files by default, so the root, backend/ and
 # frontend/ CLAUDE.md files are the source of truth for every rule. The path instructions
@@ -75,7 +75,7 @@ reviews:
 
     - path: "backend/src/app/llm/**"
       instructions: |
-        This is the extraction / commentary / Q&A layer. Hard rules (root CLAUDE.md §2):
+        This is the LLM layer: extraction, OCR and the agents' prompts. Hard rules (root CLAUDE.md §2):
         - LLMs extract and explain; they NEVER compute. Flag any prompt that asks the model to
           add, subtract, take ratios, growth rates or averages, and any code that trusts a number
           the model derived rather than read from the source.
@@ -89,20 +89,40 @@ reviews:
         - Every provider call: timeout, bounded retries with backoff on rate limits and 5xx only,
           and a log line with `model`, `input_tokens`, `output_tokens`, `duration_ms`.
         - Providers sit behind the `LLMClient` Protocol so tests can use the fake.
-        - Commentary and Q&A may only use figures from the database and must cite the figure IDs
-          each claim relies on; when the data can't answer, say so.
+        - Agent narrative and the report may only use figures from the database or the model, and
+          must cite what each claim relies on; the report's numbers are checked in code (spec 005 AC-11).
+
+    - path: "backend/src/app/agents/**"
+      instructions: |
+        Tool-use agents and their orchestration (ADR-0012, spec 005). Flag:
+        - an agent or prompt that computes a number; agents choose drivers and justify them, and
+          deterministic engines in `domain/model/` compute everything, reached only through tools;
+        - a driver accepted without a citation (fact ID or page snippet checked to occur on its page),
+          unless it is explicitly `management_judgement` with a rationale;
+        - a tool that writes state without validating its input with Pydantic, or that raises instead
+          of returning an error `tool_result` the agent can act on;
+        - anything that starts a stage without every earlier stage `approved`, or edits an approved stage;
+        - document text in `agent_events` or logs (IDs, codes, counts and statuses only);
+        - an override without a reason, user and old value recorded in `overrides`.
+
+    - path: "backend/src/app/domain/model/**"
+      instructions: |
+        The financial model (spec 006). Pure functions on `Decimal`, no I/O, no floats (not even in
+        JSON). Flag: a balance-sheet or cash check that tolerates a forecast imbalance (forecast checks
+        are exact); a missing historical line treated as zero instead of `not_disclosed`; a formula
+        without a golden or integrity test; hard-coded company facts (the engine is company-agnostic).
 
     - path: "backend/src/app/services/**"
       instructions: |
-        - Extraction stages (ingest → parse → classify → extract → validate → load → embed) are
+        - Extraction stages (ingest → parse → classify → extract → normalise → validate → load) are
           separate named functions, each testable on its own.
         - Validation failures (balance sheet doesn't balance, subtotals, cash-flow tie-out,
           cross-document disagreement) are stored and shown, never dropped. Prefer final/approved
           document versions over drafts when they conflict.
-        - Metrics are pure functions, one per metric, with the formula in the docstring and a
-          golden-value test. If a metric can't be computed at the disclosed granularity, return
+        - KPIs and statements are pure functions in `domain/model/`, with the formula in the
+          docstring and a golden-value test. If a historical figure isn't disclosed, return
           "not disclosed" with a reason (and record it in `docs/assumptions.md`); never
-          interpolate or invent.
+          interpolate or invent history. Forecasts come only from named drivers.
         - Each figure records its reporting entity and basis (consolidated or company-only) and
           its period (`FY2025`, `H1 FY2026`; the financial year ends 30 June).
 

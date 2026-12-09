@@ -2,11 +2,37 @@
 
 | | |
 | --- | --- |
-| **Status** | Approved, 3 Dec 2026 |
-| **Sprint** | Approve in 2; build in 3 (corpus extracted by **Fri 11 Dec**) |
+| **Status** | Approved, 3 Dec 2026. **Amended 9 Dec 2026** (trimmed for the new brief, SEN-58) |
+| **Sprint** | Approve in 2; build in 3 (corpus extracted by **Sat 12 Dec**) |
 | **Depends on** | 001 (shipped); C-1 `data-catalog.yaml` (done); ADR-0005, ADR-0010 (accepted); an Anthropic API key (SEN-28) |
-| **Unblocks** | 005 (metrics, API and dashboard read these facts); 006 (commentary cites these fact IDs) |
+| **Unblocks** | 005 (this pipeline becomes stage 1 of the agentic plan, ADR-0012); 006 (the historicals builder reads these facts) |
 | **Linear** | [004 Extraction pipeline](https://linear.app/myzentry/project/004-extraction-pipeline-4f07c94e3be4) |
+
+## Amendment, 9 Dec 2026 (SEN-58)
+
+The brief changed to an agentic 5-year financial plan (CLAUDE.md §1). Extraction is now **stage 1 (Ingestion)** of that plan, not the whole product. The founder chose to trim this spec to its essentials, to free about 4 days for the planning stages. **Where this section and the text below disagree, this section wins.**
+
+- **Dropped:**
+  - **AC-7, check 6 (the column check).** `facts.column_checked` stays in the schema (migration `0002`) but is always `false`, and the `report` list of unchecked columns is dropped.
+  - **The 70-code reviewed label table (AC-7, check 4).** In its place:
+    - a **small canonical line-item list**: only what the historicals builder (spec 006) and the drivers need, about 35 codes;
+    - a **seed label table** of the labels seen in the five primary-statement documents.
+
+    The list must include the inputs that spec 006 needs for its drivers and KPIs, beyond the statement lines: `staff_costs`, `employees_average` (count), `trade_creditors` and `trade_debtors`, where printed.
+
+    The model proposes the `line_item`. Code accepts it when the label is in the seed table and maps there. When the label isn't in the table, code accepts it only if the proposed code is on the list, and records an `info` finding `label_unseen` for review. A label that the table maps to a **different** line item still fails (`label_unmapped`).
+- **Simplified:**
+  - **AC-11:** one run at a time through the advisory lock, plus recovery of `running` rows on start-up. The queue state for API runs isn't needed, because stages run one at a time under the ADR-0012 orchestrator.
+  - **AC-14:** the eval covers **about 20 key figures**, not 15 or more per document. Each of the five primary-statement documents contributes turnover, gross profit, the operating result, cash and net assets, where printed. The unchecked-column rate is dropped.
+- **No longer cut:** AC-4's LLM classification of uncatalogued uploads. The brief requires uploading an organisation's documents, so it is needed now.
+- **Kept unchanged** (never cut):
+  - AC-5 and AC-6: the model returns printed strings, and code parses value, scale and sign;
+  - AC-7, checks 1–3 and 5: snippet on the page, value as a complete token, label in the snippet, period mapping;
+  - AC-8: accounting checks;
+  - AC-9: cross-document checks and precedence;
+  - AC-10: one fenced load and the run log;
+  - AC-12: LLM call logging.
+- **Wrapped as agent tools (spec 005):** the stages below become the Ingestion agent's tools (`list_documents`, `read_page`, `ocr_page`, `record_figure`, `record_narrative`). `record_figure` runs AC-6 and AC-7 and returns either the fact or the finding to the agent. **Narrative** (strategy, customers, pricing, headcount, risks) is recorded as page-cited excerpts for the drivers agent. That replaces the embeddings that spec 006 used to plan.
 
 ## Requirements
 
@@ -99,7 +125,7 @@ The decisions this builds on:
 - **AC-10:** Each run is an `extraction_runs` row with status, trigger, owner, timings, input SHA-256, prompt and schema versions, the serving model of every call, and token and cost totals. `load` writes facts, findings and `succeeded` in **one transaction**, fenced on the run's status and owner (ADR-0005). It replaces that document's earlier facts and findings, so a re-run never duplicates them. *Verify:* integration tests: a re-run with no duplicates; a run whose row was set to `interrupted` writes nothing.
 - **AC-11:** **One run at a time across the API and CLI** (a Postgres advisory lock). A second CLI run is refused with a message naming the active run. A second API run waits as `queued`. Recovery under the lock marks other `running` rows `interrupted`. The API's start-up recovery also marks `queued` rows left by a previous process. *Verify:* integration tests with two connections.
 - **AC-12:** Every LLM call logs `model` (the serving model), `input_tokens`, `output_tokens`, `cache_read_input_tokens` and `duration_ms`, and never logs prompt or document text. A `refusal` or `max_tokens` stop fails that step as a stored error. *Verify:* unit tests on `AnthropicLLMClient` with a stubbed SDK transport; a log assertion that no page text appears.
-- **AC-13:** *(Moved to spec 005.)* The read endpoints for documents, runs, facts and findings ship in 005, behind `CurrentUser` (ADR-0004, backend/CLAUDE.md). That way nothing is exposed before auth exists. In 004, the founder inspects results with `python -m app.cli report --run <id>`, which prints the run, fact counts by document and the findings. *Verify:* CLI output in the PR.
+- **AC-13:** *(Moved to spec 005; still true after the 9 Dec amendment.)* The read endpoints for documents, runs, facts and findings ship in 005, behind `CurrentUser` (ADR-0004, backend/CLAUDE.md). That way nothing is exposed before auth exists. In 004, the founder inspects results with `python -m app.cli report --run <id>`, which prints the run, fact counts by document and the findings. *Verify:* CLI output in the PR.
 
 **Quality**
 
@@ -273,7 +299,7 @@ Groups are Linear issues (`[S3] 004 G<k>`). Order: G1 → G2 → G3 → G4 → G
 
 ### G3: Classify, extract, normalise (AC-4 to AC-7): target Wed 9 Dec
 
-- [ ] T7 Line-item list, the reviewed label table (seeded from the text-layer statements' row labels), period-phrase table, page selection (including continuation pages), prompts and schemas. *Test:* schema shape; page-selection unit tests (a statement continuing without a heading, the fallback); period-mapping table tests.
+- [ ] T7 The canonical line-item list (about 35 codes; amended 9 Dec), the seed label table, the period-phrase table, page selection (including continuation pages), prompts and schemas. *Test:* schema shape; page-selection unit tests (a statement continuing without a heading, the fallback); period-mapping table tests.
 - [ ] T8 `normalise.py` (value parsing) and the provenance check. *Test:* AC-6 and AC-7 tables.
 - [ ] T9 Classify (catalogue path, plus the LLM path for uploads) and the extract stage. *Test:* integration with recorded fake outputs.
 
@@ -282,11 +308,11 @@ Groups are Linear issues (`[S3] 004 G<k>`). Order: G1 → G2 → G3 → G4 → G
 - [ ] T10 Accounting checks and cross-document checks. *Test:* per-check unit tests.
 - [ ] T11 Precedence (`is_preferred`). *Test:* per-rule unit tests.
 - [ ] T12 Fenced `load`, the runner, the advisory lock and recovery, and the CLI `extract` command. *Test:* AC-10 and AC-11 integration tests.
-- [ ] T13 The `report` CLI command (AC-13's interim inspection). *Test:* CLI output on the integration fixture.
+- [ ] T13 The `report` CLI command (AC-13's interim inspection; no column list since 9 Dec). *Test:* CLI output on the integration fixture.
 
 ### G5: Eval and the full corpus run (AC-14, AC-15): target Fri 11 Dec
 
-- [ ] T14 The `eval` CLI. **The founder confirms each golden value**; the agent drafts candidates from text-layer documents, and the founder reads the scans. *Test:* eval scoring unit tests.
+- [ ] T14 The `eval` CLI over about 20 key figures (amended 9 Dec). **The founder confirms each golden value**; the agent drafts candidates from text-layer documents, and the founder reads the scans. *Test:* eval scoring unit tests.
 - [ ] T15 Dry-run cost estimate, then **founder-confirmed** full run. Record `docs/validation.md` (accuracy, findings summary, cost) and `docs/assumptions.md` entries. *Evidence:* AC-14, AC-15.
 
 **Estimated full-run cost** (to be replaced by `--dry-run`'s count): OCR of about 68 scan pages plus extraction from about 10 documents comes to **under $10 on Sonnet 5.5**. Re-runs while tuning prompts cost the same each time.
