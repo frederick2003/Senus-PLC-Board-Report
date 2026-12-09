@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. No secrets belong here (spec 003, AC-10).
+
+budget_email         = "founder@example.com"
+existing_budget_name = "<name of the Budget created in the console>"
+
+# Optional overrides (defaults shown):
+# budget_limit_usd = 25
+# instance_type    = "t3.small"
+# region           = "eu-west-1"

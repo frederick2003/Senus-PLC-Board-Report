@@ -39,8 +39,8 @@ Each AC names how it's verified. Evidence goes in [Verification](#verification) 
 - **AC-1:** `terraform -chdir=infra/prod validate` and `terraform fmt -check -recursive infra` pass, and `terraform plan` shows only the resources in [Design §2](#2-terraform). *Verify:* command output in the PR.
 - **AC-2:** The instance has no inbound rule other than TCP 80 and 443, no key pair, and requires IMDSv2. *Verify:* `aws ec2 describe-instances` and `describe-security-groups` output.
 - **AC-3:** **SSM read scope (CodeRabbit, PR #40).** Using the instance role's credentials (an SSM session on the instance), `aws ssm get-parameter --name /senus/prod/jwt-secret --with-decryption` exits 0, and a `get-parameter` on a parameter outside `/senus/prod/` returns `AccessDenied`. *Verify:* the commands and exit codes, **never the value**.
-- **AC-4:** The S3 bucket blocks all public access and is encrypted. Objects under `backups/nightly/` expire after 14 days. Objects under `backups/pre-deploy/` have no expiry. *Verify:* `get-public-access-block`, `get-bucket-encryption` and `get-bucket-lifecycle-configuration` output.
-- **AC-5:** A billing alarm exists at the agreed threshold (default USD 50 a month) and emails the founder. *Verify:* `describe-alarms` in `us-east-1`, plus the SNS confirmation.
+- **AC-4:** The S3 bucket blocks all public access and is encrypted. Objects under `backups/nightly/` expire after 14 days. Objects under `backups/pre-deploy/` have no expiry. The bucket is **versioned**, and noncurrent versions expire after 30 days, so an overwrite by the instance role can be recovered within a month (added 9 Dec after CodeRabbit's review of PR #50). **Effective retention of a nightly dump is therefore about 44 days:** it is current for 14 days, then noncurrent for 30. So about 44 nightly dumps of a few MB each are stored at any time, plus the rare overwritten document. That is well under $0.10 a month. *Verify:* `get-public-access-block`, `get-bucket-encryption`, `get-bucket-versioning` and `get-bucket-lifecycle-configuration` output.
+- **AC-5:** An AWS Budget exists at the agreed threshold (a monthly cost budget, default USD 25) and emails the founder at 85% of actual and 100% of forecast spend. *Verify:* `aws budgets describe-budgets` and `aws budgets describe-notifications-for-budget` output, plus `aws budgets describe-subscribers-for-notification` for each of the two notifications, showing the founder's address as an `EMAIL` subscriber. AWS Budgets has no way to send a test notification, so whether an email is actually delivered can't be checked on demand. The founder confirms delivery when the first alert arrives, and the address is re-checked with `describe-subscribers-for-notification` after every apply that touches `budget.tf`. (Changed 6 Dec, SEN-48: CloudWatch billing alerts can't be enabled on this account, so the billing alarm and SNS topic became a Budget.)
 
 **Release**
 
@@ -94,6 +94,10 @@ Each AC names how it's verified. Evidence goes in [Verification](#verification) 
 
 - **The default VPC and a public subnet.** One instance with a public EIP gains nothing from a custom VPC at this scale. A custom VPC is a post-submission item.
 - **Terraform never holds secret values.** It creates no SSM parameters with values. The founder puts them with `aws ssm put-parameter --type SecureString` (runbook), so the state file stays secret-free (AC-10).
+- **Lean sizing (founder, 6 Dec, SEN-48).** This is a demo, so cost matters: a `t3.small` with a persistent 2 GB swap file, a 20 GB root volume, ECR keeping the last 5 images, and a USD 25 Budget. `instance_type` is a variable and the escape hatch: if the stack runs out of memory, raise it (e.g. `t3.medium`) and re-apply. ADR-0009's `t3.medium` and 30 GB are the starting point it refines, not a decision it reverses.
+- **Stopped during development (founder, 6 Dec, SEN-48).** The instance is stopped between working sessions and kept running from submission. The EIP keeps the URL stable across a stop and start.
+- **IMDS hop limit 2.** The `api` container needs the instance role for S3 documents, and a container on the Docker bridge is one hop further from IMDS, so the hop limit is 2. The trade-off: **any** container, `web` included, can reach IMDSv2 and use the role. It's accepted because there is one user, the role's IAM scope is small (Design §3), and `web` only proxies to `api`. Follow-up if time allows: block `169.254.169.254` from the `web` container.
+- **A Budget instead of a billing alarm (founder, 6 Dec, SEN-48).** CloudWatch billing alerts can't be enabled on this account. An `aws_budgets_budget` needs no `us-east-1` provider alias or SNS topic. The founder created it in the console first, and Terraform adopts it with an `import` block (AC-5).
 - **Release files go through S3**, and **restore points are keyed by schema revision and timestamp**. Both change details of ADR-0009 (the instance role's S3 prefixes, and the `<sha>.dump` key with a conditional put). They are recorded in **ADR-0011**, which supersedes ADR-0009 in part, per ADR-0001 and ADR-0008. ADR-0011 is Proposed in this PR.
 
 ## Design
@@ -106,14 +110,16 @@ infra/
   bootstrap/main.tf         state bucket (versioned, encrypted, private); local state
   prod/
     versions.tf             terraform >= 1.10, aws ~> 6.0, S3 backend (use_lockfile)
-    variables.tf            region, instance_type, alarm_email, billing_threshold_usd
+    variables.tf            region, instance_type, budget_email, budget_limit_usd, existing_budget_name
     network.tf              default VPC lookup, security group, EIP
-    compute.tf              AL2023 AMI (SSM public parameter), instance, user_data
+    compute.tf              AL2023 AMI (SSM public parameter), instance; user_data.sh
     iam.tf                  role, instance profile, policies (Design §3)
-    storage.tf              bucket, public-access block, SSE-S3, lifecycle; 2 ECR repos
-    alarms.tf               us-east-1 provider alias, billing alarm, SNS topic
+    storage.tf              bucket, versioning, public-access block, SSE-S3, lifecycle; 2 ECR repos
+    budget.tf               monthly AWS Budget, adopted with an import block (AC-5)
     outputs.tf              instance_id, public_ip, site_address, bucket, ecr urls
-  prod/terraform.tfvars.example   (real tfvars git-ignored: alarm_email)
+  prod/terraform.tfvars.example   (real tfvars git-ignored: budget_email, existing_budget_name)
+  prod/backend.hcl.example        (real backend.hcl git-ignored: the state bucket name)
+  .tflint.hcl               tflint with the aws ruleset
 docker-compose.prod.yml     override: ECR images, no host ports (!reset), caddy service
 deploy/Caddyfile            {$SITE_ADDRESS} → reverse_proxy web:3000
 deploy/remote-apply.sh      runs on the instance (see §4)
@@ -131,13 +137,13 @@ docs/runbooks/deploy.md
 
 | Resource | Settings |
 | --- | --- |
-| `aws_instance` | `t3.medium`, AL2023 x86_64 (latest, from the SSM public parameter), 30 GB gp3 encrypted, `metadata_options.http_tokens = "required"`, no `key_name`. `user_data` installs Docker, the compose plugin and the AWS CLI, and creates `/opt/senus` |
+| `aws_instance` | `t3.small` by default (`var.instance_type`, the escape hatch), standard CPU credits, AL2023 x86_64 (latest, from the SSM public parameter), in the default subnet of `var.availability_zone` (default `eu-west-1a`). `ami` and `subnet_id` are in `ignore_changes`, so neither a newer AMI nor a changed subnet lookup ever replaces the host that holds the database, 20 GB gp3 encrypted, `metadata_options.http_tokens = "required"` (hop limit 2, for containers), no `key_name`. `user_data` creates a persistent 2 GB swap file (`/etc/fstab`), installs Docker, the compose plugin and the AWS CLI, and creates `/opt/senus` |
 | `aws_eip` | attached to the instance |
 | `aws_security_group` | inbound 80 and 443 from `0.0.0.0/0` and `::/0`; outbound all |
 | `aws_iam_role` + instance profile | see §3 |
 | `aws_s3_bucket` | `senus-board-report-<account-id>`. Public-access block on, SSE-S3 (AES256). Lifecycle: `backups/nightly/` expires after 14 days; `backups/pre-deploy/` and `releases/` never expire |
-| `aws_ecr_repository` × 2 | `senus-api` and `senus-web`, `IMMUTABLE` tags, scan on push. Lifecycle: keep the last 20 images |
-| `aws_cloudwatch_metric_alarm` (us-east-1) + `aws_sns_topic` + email subscription | `EstimatedCharges` above the threshold for 6 hours |
+| `aws_ecr_repository` × 2 | `senus-api` and `senus-web`, `IMMUTABLE` tags, scan on push. Lifecycle: keep the last 5 **tagged** images (`tagPatternList = ["*"]`, so a rollback reaches the last 5 releases), and expire **untagged** images after 1 day. Images are pushed without attestations (§4), so a tag is one manifest and no live image's parts are counted as untagged |
+| `aws_budgets_budget` | Monthly `COST` budget, default USD 25 (`var.budget_limit_usd`). Emails `var.budget_email` at 85% of `ACTUAL` and 100% of `FORECASTED` spend. Adopted from the console with an `import` block, so its name equals `var.existing_budget_name` |
 
 Tags come from the provider's `default_tags` (ADR-0003).
 
@@ -146,9 +152,9 @@ Tags come from the provider's `default_tags` (ADR-0003).
 | Statement | Actions | Resources |
 | --- | --- | --- |
 | Managed | `AmazonSSMManagedInstanceCore` | (managed) |
-| Parameters | `ssm:GetParameter`, `ssm:GetParameters`, `ssm:GetParametersByPath` | `arn:…:parameter/senus/prod/*` |
+| Parameters | `ssm:GetParameter`, `ssm:GetParameters`, `ssm:GetParametersByPath` | `arn:…:parameter/senus/prod/*`, plus the path `arn:…:parameter/senus/prod` itself, which `GetParametersByPath` authorises against |
 | Decrypt | `kms:Decrypt` | the `aws/ssm` key, with condition `kms:ViaService = ssm.eu-west-1.amazonaws.com` |
-| **Deny outside prefix** | same three `ssm:Get*` | `NotResource`: `arn:…:parameter/senus/prod/*` (ADR-0009, AC-3) |
+| **Deny outside prefix** | same three `ssm:Get*` | `NotResource`: `arn:…:parameter/senus/prod/*`, `arn:…:parameter/senus/prod`, and AWS's public `arn:aws:ssm:<region>::parameter/aws/service/*` (e.g. the AL2023 AMI ID), which stays readable (ADR-0009, AC-3) |
 | Documents and backups | `s3:GetObject`, `s3:PutObject` | `bucket/documents/*`, `bucket/backups/*` |
 | Releases | `s3:GetObject` | `bucket/releases/*` |
 | List | `s3:ListBucket` | bucket, with a `s3:prefix` condition on those three prefixes |
@@ -204,6 +210,7 @@ sequenceDiagram
 - `remote-apply.sh` is idempotent: re-running a SHA whose revision matches the database neither dumps nor restores, unless `--restore` is given.
 - **Release files are immutable per SHA.** `releases/<sha>/` is written once, from a checkout at that SHA, during its release. A rollback reads that SHA's own files, so older images never start with newer configuration. `releases/` therefore has **no expiry** (Design §2's lifecycle is corrected).
 - **Writers are stopped for a migrating start.** `api` and `web` are stopped before the dump and stay stopped until the new release starts, so the restore point really is the state before the migration. The cost is a short outage (the dump takes seconds at this data size), which is acceptable for manual deploys.
+- **Images are pushed with `docker buildx build --provenance=false --sbom=false`**, so each `<sha>` tag is a single manifest. Attestations and index children would otherwise be stored as untagged images, which ECR's lifecycle rule for untagged images (Design §2) could expire under a live tag.
 - `SITE_ADDRESS` comes from the Terraform output (`<ip-with-dashes>.sslip.io`). Caddy's `caddy_data` volume persists certificates across deploys, avoiding Let's Encrypt rate limits.
 
 ### 5. Errors
@@ -230,11 +237,13 @@ sequenceDiagram
 
 | Item | Per month (eu-west-1, on demand) |
 | --- | --- |
-| t3.medium | about $33 |
+| t3.small | about $17 |
 | Public IPv4 | about $4 |
-| 30 GB gp3 | about $3 |
-| S3, ECR, SNS, CloudWatch | under $2 |
-| **Total** | **about $42** while running. Stopping the instance cuts it to about $7 |
+| 20 GB gp3 | about $2 |
+| S3, ECR | under $1 |
+| **Total** | **about $23** while running. Stopped (as during development), about $6: the EIP and the volume are still charged |
+
+These are estimates; the founder checks them against the `plan` before `apply`.
 
 ## Tasks
 
@@ -242,10 +251,10 @@ Each group is one Linear issue (`[S3] 003 G<k>`). Each task is one PR, unless it
 
 ### G1: Terraform foundation (AC-1, AC-2, AC-4, AC-5): founder applies
 
-- [ ] T1 `infra/bootstrap` state bucket, and `.gitignore` for Terraform files. *Test:* `validate`.
-- [ ] T2 `infra/prod` network, compute, storage and alarms (Design §2). *Test:* `fmt`, `validate`, `tflint`; the `plan` attached to the PR with its cost.
-- [ ] T3 IAM role and policies (Design §3). *Test:* `plan`; AC-3 is verified in G3.
-- [ ] T4 **Founder:** bootstrap `apply`, then prod `apply`, then put the three SSM SecureStrings. *Evidence:* AC-2, AC-4, AC-5.
+- [x] T1 `infra/bootstrap` state bucket, and `.gitignore` for Terraform files. *Test:* `validate`.
+- [x] T2 `infra/prod` network, compute, storage and the Budget (Design §2). *Test:* `fmt`, `validate`, `tflint`; the founder attaches the `plan` and its cost to the PR before `apply`.
+- [x] T3 IAM role and policies (Design §3). *Test:* `plan`; AC-3 is verified in G3.
+- [ ] T4 **Founder:** bootstrap `apply`, then put the three SSM SecureStrings (the first one creates the `aws/ssm` key that `iam.tf` looks up), then prod `apply` (`infra/README.md`). *Evidence:* AC-2, AC-4, AC-5.
 
 ### G2: Prod compose and Caddy (AC-8, AC-9, AC-10)
 
@@ -254,7 +263,7 @@ Each group is one Linear issue (`[S3] 003 G<k>`). Each task is one PR, unless it
 
 ### G3: deploy.sh and first live deploy (AC-3, AC-6, AC-7, AC-11): **target Tue 8 Dec**
 
-- [ ] T7 `ci/scripts/deploy.sh` (release and rollback) and `restore.sh`. *Test:* bats guards (AC-7), shellcheck.
+- [ ] T7 `ci/scripts/deploy.sh` (release and rollback) and `restore.sh`. Images are built and pushed with `--provenance=false --sbom=false` (Design §4), so ECR's lifecycle rules can't expire a live image's parts. *Test:* bats guards (AC-7), shellcheck.
 - [ ] T8 **Founder:** first release of `main`. *Evidence:* AC-6, AC-8, AC-9, AC-10, and the AC-3 commands.
 
 ### G4: Rollback, backups and runbook (AC-11 to AC-14)

@@ -68,3 +68,12 @@ Thumbs.db
 ci/jenkins/secrets/*
 !ci/jenkins/secrets/README.md
 ci/jenkins/.env
+
+# Terraform (ADR-0003): state and local variables never leave the machine. .terraform.lock.hcl is committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+infra/prod/backend.hcl
+*.tfplan

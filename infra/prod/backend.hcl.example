@@ -1,0 +1,5 @@
+# Copy to backend.hcl (git-ignored) and fill in the bootstrap output `state_bucket`:
+#   terraform -chdir=infra/bootstrap output -raw state_bucket
+# region is the bootstrap's var.region (default eu-west-1).
+bucket = "senus-board-report-tfstate-<account-id>"
+region = "eu-west-1"
