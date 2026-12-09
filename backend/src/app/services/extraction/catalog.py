@@ -16,7 +16,6 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
-    ValidationError,
     model_validator,
 )
 
@@ -165,11 +164,16 @@ class Catalog(StrictModel):
         return self
 
 
+YAML_MERGE_TAG = "tag:yaml.org,2002:merge"
+
+
 class UniqueKeySafeLoader(yaml.SafeLoader):
     """`SafeLoader` that rejects a mapping key given twice.
 
     Plain YAML keeps the last value of a repeated key, so a second `sha256:` line in a
     hand-edited entry would silently replace the hash that ingest verifies against.
+    Merge keys (`<<:`) are left to `SafeLoader`, which flattens them; an explicit key that
+    overrides a merged one is normal YAML, so only explicit keys are checked against each other.
     """
 
     def construct_mapping(
@@ -177,6 +181,8 @@ class UniqueKeySafeLoader(yaml.SafeLoader):
     ) -> dict[Hashable, object]:
         seen_keys: set[Hashable] = set()
         for key_node, _ in node.value:
+            if key_node.tag == YAML_MERGE_TAG:
+                continue
             key = self.construct_object(key_node, deep=deep)
             # An unhashable key is left for SafeLoader to reject with its own error.
             if not isinstance(key, Hashable):
@@ -202,7 +208,10 @@ def parse_catalog(catalog_yaml: str) -> Catalog:
         # A SafeLoader builds plain data only; the catalogue never needs arbitrary Python objects.
         raw_catalog = yaml.load(catalog_yaml, Loader=UniqueKeySafeLoader)  # noqa: S506 (a SafeLoader)
         return Catalog.model_validate(raw_catalog)
-    except (yaml.YAMLError, ValidationError) as error:
+    # PyYAML's constructors raise ValueError (an impossible date such as 2026-02-30, or `!!map`
+    # on a scalar) and TypeError (`!!map` on a sequence), not only YAMLError. ValidationError is a
+    # ValueError too. All of them mean the catalogue is invalid, so none may escape as a traceback.
+    except (yaml.YAMLError, ValueError, TypeError) as error:
         raise CatalogInvalid(f"data catalogue is invalid: {error}") from error
 
 
@@ -216,4 +225,6 @@ def load_catalog(catalog_path: Path) -> Catalog:
         catalog_yaml = catalog_path.read_text(encoding="utf-8")
     except OSError as error:
         raise CatalogInvalid(f"{catalog_path}: cannot read the data catalogue") from error
+    except UnicodeError as error:
+        raise CatalogInvalid(f"{catalog_path}: the data catalogue is not valid UTF-8") from error
     return parse_catalog(catalog_yaml)

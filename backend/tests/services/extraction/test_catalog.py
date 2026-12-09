@@ -124,3 +124,52 @@ def test_parse_catalog_rejects_a_path_listed_twice() -> None:
 def test_load_catalog_reports_missing_file_as_invalid(tmp_path: Path) -> None:
     with pytest.raises(CatalogInvalid, match="cannot read"):
         load_catalog(tmp_path / "missing.yaml")
+
+
+def test_parse_catalog_accepts_yaml_merge_keys() -> None:
+    catalog_yaml = render_catalog_yaml().replace(
+        "  - {id: FY2026, start: 2025-07-01, end: 2026-06-30}",
+        "  - {<<: {id: FY2026, start: 2025-07-01, end: 2026-06-30}}",
+    )
+
+    catalog = parse_catalog(catalog_yaml)
+
+    assert "FY2026" in {period.id for period in catalog.periods}
+
+
+def test_parse_catalog_lets_an_explicit_key_override_a_merged_one() -> None:
+    catalog_yaml = render_catalog_yaml().replace(
+        "  - {id: FY2026, start: 2025-07-01, end: 2026-06-30}",
+        "  - {<<: {id: FY2026, start: 2025-07-01, end: 2026-06-29}, end: 2026-06-30}",
+    )
+
+    catalog = parse_catalog(catalog_yaml)
+
+    fy2026 = next(period for period in catalog.periods if period.id == "FY2026")
+    assert fy2026.end.isoformat() == "2026-06-30"
+
+
+@pytest.mark.parametrize(
+    ("original", "replacement"),
+    [
+        ("catalogued_on: 2026-12-01", "catalogued_on: 2026-02-30"),
+        ("catalogued_on: 2026-12-01", "catalogued_on: !!map a"),
+        ("catalogued_on: 2026-12-01", "catalogued_on: !!map [a]"),
+    ],
+    ids=["impossible-date", "map-tag-on-scalar", "map-tag-on-sequence"],
+)
+def test_parse_catalog_reports_constructor_errors_as_invalid(
+    original: str, replacement: str
+) -> None:
+    catalog_yaml = render_catalog_yaml().replace(original, replacement)
+
+    with pytest.raises(CatalogInvalid, match="data catalogue is invalid"):
+        parse_catalog(catalog_yaml)
+
+
+def test_load_catalog_reports_invalid_utf8_as_invalid(tmp_path: Path) -> None:
+    catalog_path = tmp_path / "catalog.yaml"
+    catalog_path.write_bytes(b"schema_version: 1\ntitle: \xff\xfe\n")
+
+    with pytest.raises(CatalogInvalid, match="not valid UTF-8"):
+        load_catalog(catalog_path)
