@@ -149,6 +149,36 @@ def test_parse_catalog_lets_an_explicit_key_override_a_merged_one() -> None:
     assert fy2026.end.isoformat() == "2026-06-30"
 
 
+def test_parse_catalog_accepts_a_merge_source_reused_through_an_alias() -> None:
+    # Flattening the first period rewrites the anchored node in place; the alias must not then
+    # count its inherited `end` and its explicit `end` as a duplicate.
+    catalog_yaml = (
+        render_catalog_yaml()
+        .replace(
+            "  - {id: FY2025, start: 2024-07-01, end: 2025-06-30}",
+            "  - {<<: &fy2026 {<<: {id: FY2026, start: 2025-07-01, end: 2026-06-29},"
+            " end: 2026-06-30}, id: FY2025, start: 2024-07-01, end: 2025-06-30}",
+        )
+        .replace("  - {id: FY2026, start: 2025-07-01, end: 2026-06-30}", "  - *fy2026")
+    )
+
+    catalog = parse_catalog(catalog_yaml)
+
+    periods = {period.id: period for period in catalog.periods}
+    assert periods["FY2025"].end.isoformat() == "2025-06-30"
+    assert periods["FY2026"].end.isoformat() == "2026-06-30"
+
+
+def test_parse_catalog_rejects_a_duplicate_key_inside_a_merge_source() -> None:
+    catalog_yaml = render_catalog_yaml().replace(
+        "  - {id: FY2026, start: 2025-07-01, end: 2026-06-30}",
+        "  - {<<: {id: FY2026, start: 2025-07-01, end: 2026-06-30, end: 2026-06-29}}",
+    )
+
+    with pytest.raises(CatalogInvalid, match="duplicate key 'end'"):
+        parse_catalog(catalog_yaml)
+
+
 @pytest.mark.parametrize(
     ("original", "replacement"),
     [

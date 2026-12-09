@@ -174,16 +174,29 @@ class UniqueKeySafeLoader(yaml.SafeLoader):
     hand-edited entry would silently replace the hash that ingest verifies against.
     Merge keys (`<<:`) are left to `SafeLoader`, which flattens them; an explicit key that
     overrides a merged one is normal YAML, so only explicit keys are checked against each other.
+
+    The check runs in `flatten_mapping`, which `SafeLoader` calls on every mapping (and on each
+    merge source) before flattening it. Flattening rewrites a node in place, so an anchored merge
+    source reused through an alias would otherwise be checked again with its inherited keys
+    counted as explicit. Each node is therefore checked once, on its original keys.
     """
 
-    def construct_mapping(
-        self, node: yaml.MappingNode, deep: bool = False
-    ) -> dict[Hashable, object]:
+    def __init__(self, stream: str) -> None:
+        super().__init__(stream)
+        self._checked_node_ids: set[int] = set()
+
+    def flatten_mapping(self, node: yaml.MappingNode) -> None:
+        if id(node) not in self._checked_node_ids:
+            self._checked_node_ids.add(id(node))
+            self._reject_duplicate_explicit_keys(node)
+        super().flatten_mapping(node)
+
+    def _reject_duplicate_explicit_keys(self, node: yaml.MappingNode) -> None:
         seen_keys: set[Hashable] = set()
         for key_node, _ in node.value:
             if key_node.tag == YAML_MERGE_TAG:
                 continue
-            key = self.construct_object(key_node, deep=deep)
+            key = self.construct_object(key_node)
             # An unhashable key is left for SafeLoader to reject with its own error.
             if not isinstance(key, Hashable):
                 continue
@@ -195,7 +208,6 @@ class UniqueKeySafeLoader(yaml.SafeLoader):
                     key_node.start_mark,
                 )
             seen_keys.add(key)
-        return super().construct_mapping(node, deep=deep)
 
 
 def parse_catalog(catalog_yaml: str) -> Catalog:
