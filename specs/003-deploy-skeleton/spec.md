@@ -39,7 +39,7 @@ Each AC names how it's verified. Evidence goes in [Verification](#verification) 
 - **AC-1:** `terraform -chdir=infra/prod validate` and `terraform fmt -check -recursive infra` pass, and `terraform plan` shows only the resources in [Design §2](#2-terraform). *Verify:* command output in the PR.
 - **AC-2:** The instance has no inbound rule other than TCP 80 and 443, no key pair, and requires IMDSv2. *Verify:* `aws ec2 describe-instances` and `describe-security-groups` output.
 - **AC-3:** **SSM read scope (CodeRabbit, PR #40).** Using the instance role's credentials (an SSM session on the instance), `aws ssm get-parameter --name /senus/prod/jwt-secret --with-decryption` exits 0, and a `get-parameter` on a parameter outside `/senus/prod/` returns `AccessDenied`. *Verify:* the commands and exit codes, **never the value**.
-- **AC-4:** The S3 bucket blocks all public access and is encrypted. Objects under `backups/nightly/` expire after 14 days. Objects under `backups/pre-deploy/` have no expiry. *Verify:* `get-public-access-block`, `get-bucket-encryption` and `get-bucket-lifecycle-configuration` output.
+- **AC-4:** The S3 bucket blocks all public access and is encrypted. Objects under `backups/nightly/` expire after 14 days. Objects under `backups/pre-deploy/` have no expiry. The bucket is **versioned**, and noncurrent versions expire after 30 days, so an overwrite by the instance role can be recovered within a month (added 9 Dec after CodeRabbit's review of PR #50; the cost is cents, since objects are rarely overwritten). *Verify:* `get-public-access-block`, `get-bucket-encryption`, `get-bucket-versioning` and `get-bucket-lifecycle-configuration` output.
 - **AC-5:** An AWS Budget exists at the agreed threshold (a monthly cost budget, default USD 25) and emails the founder at 85% of actual and 100% of forecast spend. *Verify:* `aws budgets describe-budgets` and `aws budgets describe-notifications-for-budget` output. (Changed 6 Dec, SEN-48: CloudWatch billing alerts can't be enabled on this account, so the billing alarm and SNS topic became a Budget.)
 
 **Release**
@@ -114,7 +114,7 @@ infra/
     network.tf              default VPC lookup, security group, EIP
     compute.tf              AL2023 AMI (SSM public parameter), instance; user_data.sh
     iam.tf                  role, instance profile, policies (Design §3)
-    storage.tf              bucket, public-access block, SSE-S3, lifecycle; 2 ECR repos
+    storage.tf              bucket, versioning, public-access block, SSE-S3, lifecycle; 2 ECR repos
     budget.tf               monthly AWS Budget, adopted with an import block (AC-5)
     outputs.tf              instance_id, public_ip, site_address, bucket, ecr urls
   prod/terraform.tfvars.example   (real tfvars git-ignored: budget_email, existing_budget_name)

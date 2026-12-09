@@ -32,14 +32,16 @@ The three SecureStrings are put by hand, never through Terraform, so the state f
 
 `read -rs` keeps each value off the screen and out of shell history. Don't `echo` them.
 
+In Git Bash on Windows, `MSYS2_ARG_CONV_EXCL='*'` stops Git Bash from rewriting `/senus/prod/...` into a Windows path before the AWS CLI sees it (quoting doesn't prevent that). It does nothing on macOS or Linux.
+
 ```bash
 for name in anthropic-api-key jwt-secret postgres-password; do
   read -rsp "/senus/prod/$name: " value; echo
-  aws ssm put-parameter --profile senus --region eu-west-1 \
+  MSYS2_ARG_CONV_EXCL='*' aws ssm put-parameter --profile senus --region eu-west-1 \
     --name "/senus/prod/$name" --type SecureString --value "$value" --overwrite > /dev/null
   unset value
 done
-aws ssm describe-parameters --profile senus --region eu-west-1 \
+MSYS2_ARG_CONV_EXCL='*' aws ssm describe-parameters --profile senus --region eu-west-1 \
   --parameter-filters Key=Name,Option=BeginsWith,Values=/senus/prod/ --query 'Parameters[].Name'
 ```
 
@@ -90,7 +92,14 @@ aws ec2 describe-instances --profile senus --region eu-west-1 --instance-ids "$I
 
 ```bash
 # The app bucket and ECR repositories must be empty before destroy (no force-delete, so nothing is lost by accident).
-aws s3 rm "s3://$(terraform -chdir=infra/prod output -raw bucket)" --recursive --profile senus
+# The bucket is versioned, so delete every version and delete marker, 1,000 at a time; `aws s3 rm` would only add markers.
+bucket="$(terraform -chdir=infra/prod output -raw bucket)"
+while :; do
+  page=$(aws s3api list-object-versions --profile senus --bucket "$bucket" --max-items 1000 --output json \
+    --query '{Objects: [not_null(Versions, `[]`), not_null(DeleteMarkers, `[]`)][][].{Key: Key, VersionId: VersionId}, Quiet: `true`}')
+  case "$page" in *'"Key"'*) ;; *) break ;; esac
+  aws s3api delete-objects --profile senus --bucket "$bucket" --delete "$page" > /dev/null
+done
 for repo in senus-api senus-web; do
   ids=$(aws ecr list-images --profile senus --region eu-west-1 --repository-name "$repo" --query 'imageIds[*]' --output json)
   [ "$ids" != "[]" ] && aws ecr batch-delete-image --profile senus --region eu-west-1 --repository-name "$repo" --image-ids "$ids"
@@ -108,5 +117,7 @@ Run before every PR that touches `infra/` (spec 003 Design §6). With Terraform 
 terraform fmt -check -recursive infra
 terraform -chdir=infra/bootstrap init -backend=false && terraform -chdir=infra/bootstrap validate
 terraform -chdir=infra/prod init -backend=false && terraform -chdir=infra/prod validate
-(cd infra && tflint --init && tflint --recursive)
+# --recursive reads config per directory, so pass the shared file explicitly, or the aws plugin
+# isn't applied to bootstrap/ and prod/.
+(cd infra && tflint --init && tflint --recursive --config="$(pwd)/.tflint.hcl")
 ```

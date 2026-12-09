@@ -3,6 +3,16 @@ resource "aws_s3_bucket" "app" {
   bucket = "senus-board-report-${data.aws_caller_identity.current.account_id}"
 }
 
+# Versioned, so an overwrite by the instance role (it may put, never delete) is recoverable.
+# Noncurrent versions expire after 30 days (lifecycle below), which keeps the cost to cents.
+resource "aws_s3_bucket_versioning" "app" {
+  bucket = aws_s3_bucket.app.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
 resource "aws_s3_bucket_public_access_block" "app" {
   bucket = aws_s3_bucket.app.id
 
@@ -22,9 +32,13 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "app" {
   }
 }
 
-# AC-4: nightly dumps expire after 14 days. backups/pre-deploy/ and releases/ never expire.
+# AC-4: nightly dumps expire after 14 days. backups/pre-deploy/ and releases/ never expire
+# (their current versions). Overwritten or expired versions are kept 30 days, then removed.
 resource "aws_s3_bucket_lifecycle_configuration" "app" {
   bucket = aws_s3_bucket.app.id
+
+  # AWS applies lifecycle rules to a versioned bucket only once versioning is on.
+  depends_on = [aws_s3_bucket_versioning.app]
 
   rule {
     id     = "expire-nightly-backups"
@@ -47,6 +61,21 @@ resource "aws_s3_bucket_lifecycle_configuration" "app" {
 
     abort_incomplete_multipart_upload {
       days_after_initiation = 7
+    }
+  }
+
+  rule {
+    id     = "expire-noncurrent-versions"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+
+    expiration {
+      expired_object_delete_marker = true
     }
   }
 }
