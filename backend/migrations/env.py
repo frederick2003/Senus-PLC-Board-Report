@@ -9,15 +9,15 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import load_settings
+from app.models import Base
 
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-# No ORM models yet (data model v1 lands in Sprint 1). Point this at the models' shared
-# MetaData then, so `alembic revision --autogenerate` can diff against it.
-target_metadata = None
+# The ORM models' shared MetaData, so `alembic revision --autogenerate` can diff against it.
+target_metadata = Base.metadata
 
 
 def resolve_database_url() -> str:
